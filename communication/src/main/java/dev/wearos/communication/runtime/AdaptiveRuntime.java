@@ -99,6 +99,7 @@ public final class AdaptiveRuntime implements AutoCloseable {
         boolean ready;
         String probe;
         long probeAt;
+        final long preparedAt = clock.nanoTime();
         int misses;
         Route(Candidate candidate) { this.candidate = candidate; }
     }
@@ -191,6 +192,12 @@ public final class AdaptiveRuntime implements AutoCloseable {
         if (alternative != null && alternative.ready) probe(alternative, now);
         if (active == null || transitioning) return;
         evaluate();
+        // A healthy but unpreferred standby must not starve the third/fourth candidate.
+        long residencyMillis = Math.max(settings.alternativeRetryMillis,
+                settings.intervalMillis * 8 + settings.probeTimeoutMillis);
+        if (!transitioning && candidates.size() > 2 && alternative != null && alternative.ready
+                && now - alternative.preparedAt >= TimeUnit.MILLISECONDS.toNanos(residencyMillis))
+            discardAlternative();
         if (alternative == null && !transitioning && policy.allowsSessionMigration() && due(now, alternateDue)) prepareAlternative(now);
     }
     private static boolean due(long now, long at) { return now - at >= 0; }
