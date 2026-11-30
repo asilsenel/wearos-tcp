@@ -19,3 +19,5 @@ jobs:
           java-version: '17'
       - name: Compile against Java 8 APIs and run unit and loopback suites
         run: sh communication/run-checks.sh
+      - name: Verify Android mode policy without an Android runtime
+        run: sh app/run-mode-checks.sh

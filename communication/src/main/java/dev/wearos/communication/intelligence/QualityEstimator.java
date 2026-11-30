@@ -82,7 +82,7 @@ public final class QualityEstimator {
         if (deliveries.size() >= 2) {
             long span = deliveries.getLast().at - deliveries.getFirst().at;
             if (span > 0) {
-            double total = 0;
+                double total = 0;
                 boolean first = true;
                 for (Delivery d : deliveries) {
                     if (!first) total += d.bytes;
