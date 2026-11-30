@@ -4,6 +4,10 @@ package dev.wearos.communication;
  * Asynchronous adapter lifecycle. Callbacks may run on adapter-owned threads and must not block.
  * Implementations serialize lifecycle transitions, bound all queues, and release resources on close.
  * Cancellation is explicit via disconnect/close; every accepted operation completes exactly once.
+ * Completion and listener arguments are non-null. A null completion result means local operation
+ * success, not peer acknowledgement or durable application delivery. Listener errors can describe
+ * a dropped malformed datagram while the adapter remains CONNECTED; inspect state before treating
+ * an error as a terminal connection failure. Consumers must discard events from retired adapters.
  */
 public interface ProtocolAdapter extends AutoCloseable {
     enum State { NEW, CONFIGURED, CONNECTING, CONNECTED, DISCONNECTING, DISCONNECTED, FAILED, CLOSED }
@@ -14,9 +18,11 @@ public interface ProtocolAdapter extends AutoCloseable {
     void send(MessageEnvelope message, Completion completion);
     void disconnect(Completion completion);
     State state();
+    /** Null before configuration; authenticated encryption is true only after a successful TLS handshake. */
     ProtocolCapabilities capabilities();
     @Override void close();
 
+    /** Timeout bounds socket connect/handshake and idle reads, not platform DNS or blocking writes. */
     final class Endpoint {
         private final String host; private final int port; private final int timeoutMillis;
         public Endpoint(String host,int port,int timeoutMillis){
