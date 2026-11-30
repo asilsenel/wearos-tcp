@@ -74,7 +74,8 @@ DNS socket timeout dışında kalır; otomatik write watchdog yoktur; read timeo
 - Dal: `codex/adaptive-multi-protocol-platform`
 - Başlangıç SHA: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`
 - Anlamlı yerel commit'ler: `d30ec99` sözleşmeler; `2dcc67c` build/test; `ec8e058` ölçüm/seçim; `e4038a2` baseline/mimari; `818d011` adaptörler; `6ed1703` oturum/testler; `8255ac4` Android; `5eb75cf` gerçek entegrasyon.
-- Remote metadata yazma yetkisini `push:false` bildiriyor. Gerçek push sonucu son teslim adımında kaydedilecektir; metadata başarılı gönderim değildir.
+- `git push -u origin codex/adaptive-multi-protocol-platform` **başarısız**: GitHub HTTP **403**, `Permission to asilsenel/wearos-tcp.git denied to eczacibasiholding.` Etkin hesabın repository yazma yetkisi yok. Kimlik bilgileri/global Git ayarları değiştirilmedi; yerel commit'ler korundu. Remote dal/PR oluşturulmadı.
+- Test/dokümantasyon commit'i: `2e65f5a`; son belge commit'i bu push engelini kaydeder. Nihai HEAD kullanıcıya teslim mesajında verilir.
 - Main merge, force-push, deployment veya release yapılmadı.
 
 ## H. Sonraki faz
