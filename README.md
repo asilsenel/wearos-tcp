@@ -1,47 +1,55 @@
-# WearOS TCP Client
+# WearOS TCP Client — Adaptive Communication Prototype
 
-Bu proje, Wear OS tabanlı akıllı saatler için geliştirilmiş, hafif ve amaca yönelik bir TCP İstemci (Client) uygulamasıdır. Belirlenen bir sunucuya soket üzerinden bağlanarak mesaj alışverişi sağlar.
+Mevcut Java/Wear OS TCP istemcisinden evrilen, platformdan bağımsız iletişim çekirdeği. Android Views ve mevcut uygulama kimliği korunur. Bu dal bir mühendislik prototipidir; üretime hazır ürün, sıfır kesinti veya exactly-once teslimat iddiası taşımaz.
 
-## 📱 Özellikler
+## Yapı ve kapsam
 
-* **TCP Bağlantısı:** Belirtilen IP ve Port (Varsayılan: 5555) üzerinden sunucuya bağlanır.
-* **Görsel Geri Bildirim:**
-    * 🟢 **Yeşil Arka Plan:** Bağlantı başarılı ve aktif.
-    * 🔴 **Kırmızı Arka Plan:** Bağlantı koptu veya hata oluştu.
-* **Sesli Geri Bildirim:**
-    * Bağlantı durum değişikliklerinde ve mesaj alındığında özel ses efektleri (Ding/Samsung sesleri) çalar.
-* **Çift Yönlü İletişim:** Sunucudan gelen mesajları ekranda gösterir ve kullanıcı buton ile "OK" yanıtı gönderebilir.
-* **Wear OS UI:** Yuvarlak ve kare ekranlı saatler için `BoxInsetLayout` ile uyumlu arayüz.
+- `app`: Wear OS arayüzü, kullanıcı onaylı ivmeölçer örnekleme ve Android yaşam döngüsü entegrasyonu.
+- `communication`: bağımlılıksız Java 8 iletişim sözleşmeleri, TCP/UDP adaptörleri, çerçeveleme, ağ kalitesi ölçümü, kısıtlı adaptif seçim ve mantıksal oturum geçişleri.
+- `docs`: mimari kararlar, protokol araştırması, güvenlik sınırları ve doğrulama kayıtları.
 
-## 🛠 Teknik Detaylar
+| Yapılandırma | Güvenlik / teslimat | Karşı uç |
+|---|---|---|
+| Legacy TCP newline | Açıkça izin verilen güvensiz LAN/test; TCP sıralı bayt akışı | Mevcut satır protokolü, varsayılan port 5555 |
+| Versioned TCP | TLS ile sunucu sertifikası ve host doğrulaması; açık metin yalnızca lab modu | CMW1 çerçeveleri ve oturum kontrol protokolü |
+| Versioned UDP | Yalnızca güvensiz lab; best-effort, datagram boyutu en fazla 1200 bayt | CMW1 datagramları ve oturum kontrol protokolü |
 
-* **Dil:** Java
-* **Platform:** Android / Wear OS
-* **Min SDK:** 28 (Android 9.0)
-* **Target SDK:** 33 (Android 13)
-* **Mimari:** Event-driven Socket Communication
-* **Kullanılan Teknolojiler:** ViewBinding, Android Socket API, MediaPlayer
+UDP, TCP'nin güvenilirliğini veya sıralamasını devralmaz. TLS, istemci kimlik doğrulaması/cihaz eşleştirme hizmeti değildir. QUIC, BLE, MQTT ve diğer araştırılan protokoller için adaptör uygulanmadı. Ayrıntılar: [protokol matrisi](docs/PROTOCOLS.md), [wire sözleşmesi](docs/WIRE.md), [güvenlik](docs/SECURITY.md).
 
-## 🚀 Kurulum ve Çalıştırma
+## JVM doğrulaması
 
-1.  Projeyi Android Studio ile klonlayın veya indirin.
-2.  `TcpClient.java` dosyası içerisindeki `SERVER_IP` (eğer sabitse) alanını kendi sunucu IP adresinizle güncelleyin.
-3.  Bir Wear OS emülatörü veya fiziksel bir saat bağlayın.
-4.  Projeyi derleyin ve çalıştırın (`Run` > `app`).
+JDK 17 ile, Android SDK gerektirmeden:
 
-> **Not:** Test etmek için bilgisayarınızda Netcat kullanarak basit bir TCP sunucusu açabilirsiniz:
-> `nc -l 5555`
+```sh
+sh communication/run-checks.sh
+sh app/run-mode-checks.sh
+./gradlew :communication:check --no-daemon
+```
 
-## ⚠️ Bilinen Kısıtlamalar
+Script Java 8 API uyumuyla derler ve `*Checks` yürütülebilir testlerini çalıştırır. Gradle `check` aynı test sınıflarını açıkça çalıştırır; yalnızca `test` görevi bunların yerine geçmez. TLS testleri mevcut JDK `keytool` aracını ve geçici yerel sertifikaları kullanır. Testler loopback üzerinde çalışır; dış servise veya fiziksel saate bağlanmaz.
 
-* Uygulama şu anda geliştirme aşamasındadır (Prototype).
-* Ağ işlemleri için `StrictMode` kullanıldığından, yoğun ağ trafiğinde arayüzde anlık takılmalar olabilir. (Gelecek sürümde Coroutines ile düzeltilmesi planlanmaktadır).
+[JVM demo](docs/DEMO.md), gerçek TCP/UDP soketleriyle üretim oturum yöneticisini kullanır. Ölçülen değerler yalnızca çalıştırıldığı yerel senaryoya aittir; performans kazanımı ya da pil tasarrufu kanıtı değildir.
 
-## 📂 Proje Yapısı
+## Android derleme
 
-* `MainActivity.java`: UI işlemleri, izinler ve ses yönetimi.
-* `TcpClient.java`: Soket bağlantısı, veri okuma/yazma döngüsü.
+Mevcut yapı: Java, AGP 7.3.0, Gradle 7.4, compile SDK 33, min SDK 28, target SDK 30. SDK yolu yerel ortamda yapılandırıldıktan sonra:
 
-## 📄 Lisans
+```sh
+./gradlew :app:assembleDebug --no-daemon
+```
 
-Bu proje açık kaynaklıdır ve MIT lisansı altında dağıtılmaktadır.
+Bu geliştirme ortamında Android SDK bulunmadığı için APK derlemesi kaynak derlemesine geçmeden engellendi. Emülatör/fiziksel cihaz, yuvarlak ekran, sensör, güç tüketimi ve gerçek radyo geçişi doğrulanmadı. SDK yolu veya makineye özel ayarlar repoya eklenmez.
+
+Legacy karşı uç denemesinde `nc -l 5555` kullanılabilir; bu komut dinleyici açar ve ortamınıza göre LAN'a açık olabilir. Yalnızca kendi yetkili test ağınızda kullanın. Legacy karşı uç versioned oturum protokolünü desteklemez. Repodaki JVM test alıcıları güvenlik amacıyla yalnızca loopback'e bağlanır.
+
+## Teknik belgeler
+
+- [Türkçe teslim raporu ve faz durumları](docs/DELIVERY.md), [Android entegrasyonu ve sınırları](docs/ANDROID.md)
+- [Başlangıç analizi](docs/BASELINE.md) ve [ürün kapsamı](docs/PRODUCT.md)
+- [Mimari kararlar](docs/ARCHITECTURE.md) ve [API sözleşmeleri](docs/CONTRACTS.md)
+- [Ölçüm ve adaptif seçim](docs/INTELLIGENCE.md), [oturum/handover](docs/HANDOVER.md)
+- [Test durumu](docs/TESTING.md), [bağımsız inceleme](docs/REVIEW.md), [yürütme kaydı](docs/EXECUTION.md)
+
+## Lisans durumu
+
+Önceki README MIT beyanı içeriyordu, ancak depoda bunu destekleyen LICENSE dosyası bulunamadı. Bu çalışma yeni bir lisans beyanı oluşturmaz. Ticari dağıtımdan önce kaynak kodu, mevcut ses/görsel varlıkları ve bağımlılıkların hakları/attribution gereksinimleri doğrulanmalıdır.

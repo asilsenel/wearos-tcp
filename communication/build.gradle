@@ -1,0 +1,25 @@
+plugins {
+    id 'java-library'
+}
+
+sourceCompatibility = JavaVersion.VERSION_1_8
+targetCompatibility = JavaVersion.VERSION_1_8
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+// Tests deliberately use the JDK only. Gradle's default test task does not
+// discover main-method suites, so run each explicitly as part of check.
+fileTree('src/test/java').matching { include '**/*Checks.java' }.files.sort().each { source ->
+    def className = file('src/test/java').toPath().relativize(source.toPath())
+            .toString().replace(File.separator, '.').replaceAll(/\.java$/, '')
+    def suite = tasks.register("run_${className.replace('.', '_')}", JavaExec) {
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass.set(className)
+        enableAssertions = true
+    }
+    tasks.named('check') { dependsOn suite }
+}
