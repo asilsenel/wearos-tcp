@@ -115,18 +115,29 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             Socket socket = secure ? sslFactory.createSocket() : new Socket();
             if (!publish(connection, socket)) return;
             // Publication precedes DNS/connect/handshake so cancellation closes this socket.
+            Deadline deadline = Deadline.afterMillis(connection.endpoint.getTimeoutMillis());
+            WriteWatchdog<Socket> watchdog = WriteWatchdog.arm(deadline.remainingMillis(), socket, () -> { connection.timedOut = true; dispose(socket); });
+            try {
+                InetSocketAddress address = new InetSocketAddress(Deadline.resolve(connection.endpoint.getHost(), deadline)[0], connection.endpoint.getPort());
+                socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+                socket.connect(address, (int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+                if (secure) {
+                    if (!(socket instanceof SSLSocket)) throw new SSLException("factory did not return a TLS socket");
+                    SSLSocket tls = (SSLSocket) socket;
+                    SSLParameters parameters = tls.getSSLParameters();
+                    parameters.setEndpointIdentificationAlgorithm("HTTPS");
+                    String host = connection.endpoint.getHost();
+                    // Hexadecimal-only DNS labels (e.g. cafe) are still DNS names.
+                    boolean literal = host.indexOf(':') >= 0 || host.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+");
+                    if (!literal) parameters.setServerNames(java.util.Collections.<javax.net.ssl.SNIServerName>singletonList(
+                            new javax.net.ssl.SNIHostName(host)));
+                    tls.setSSLParameters(parameters);
+                    tls.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+                    tls.startHandshake();
+                    connection.secure = true;
+                }
+            } finally { watchdog.cancel(); }
             socket.setSoTimeout(connection.endpoint.getTimeoutMillis());
-            socket.connect(new InetSocketAddress(connection.endpoint.getHost(), connection.endpoint.getPort()),
-                    connection.endpoint.getTimeoutMillis());
-            if (secure) {
-                if (!(socket instanceof SSLSocket)) throw new SSLException("factory did not return a TLS socket");
-                SSLSocket tls = (SSLSocket) socket;
-                SSLParameters parameters = tls.getSSLParameters();
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                tls.setSSLParameters(parameters);
-                tls.startHandshake();
-                connection.secure = true;
-            }
         }
 
         @Override byte[] encode(MessageEnvelope message, CommunicationConfiguration configuration) throws IOException {
@@ -144,8 +155,12 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         }
 
         @Override void write(Connection<Socket> connection, byte[] bytes) throws IOException {
-            connection.socket.getOutputStream().write(bytes);
-            connection.socket.getOutputStream().flush();
+            Socket socket = connection.socket;
+            WriteWatchdog<Socket> watchdog = WriteWatchdog.arm(connection.endpoint.getTimeoutMillis(), socket, () -> { connection.timedOut = true; dispose(socket); });
+            try {
+                socket.getOutputStream().write(bytes);
+                socket.getOutputStream().flush();
+            } finally { watchdog.cancel(); }
         }
 
         @Override void read(Connection<Socket> connection) throws IOException {
@@ -153,7 +168,13 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             int limit = connection.configuration.getMaxMessageBytes();
             if (connection.configuration.getWireMode() == CommunicationConfiguration.WireMode.LEGACY_TCP_NEWLINE) {
                 ByteArrayOutputStream line = new ByteArrayOutputStream(Math.min(limit, 256));
+                Deadline lineDeadline = null;
                 while (active(connection)) {
+                    if (lineDeadline != null) {
+                        int remaining = (int) Math.min(Integer.MAX_VALUE, lineDeadline.remainingMillis());
+                        if (remaining <= 0) throw new SocketTimeoutException("line deadline exceeded");
+                        connection.socket.setSoTimeout(remaining);
+                    }
                     int value;
                     try {
                         value = input.read();
@@ -165,6 +186,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                         if (line.size() != 0) throw new IOException("truncated legacy line");
                         return;
                     }
+                    if (lineDeadline == null) lineDeadline = Deadline.afterMillis(connection.endpoint.getTimeoutMillis());
                     if (value == '\n') {
                         byte[] bytes = line.toByteArray();
                         int size = bytes.length;
@@ -175,6 +197,8 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                         if (text.indexOf('\r') >= 0) throw new IOException("invalid legacy line");
                         deliver(connection, new MessageEnvelope(1, "legacy", "legacy", 0, 0, payload));
                         line.reset();
+                        lineDeadline = null;
+                        connection.socket.setSoTimeout(connection.endpoint.getTimeoutMillis());
                     } else {
                         // Reserve a wire byte for newline; count UTF-8 bytes, not chars.
                         if (line.size() >= limit - 1) throw new IOException("legacy line exceeds bound");
@@ -184,11 +208,12 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             } else {
                 byte[] prefix = new byte[4];
                 while (active(connection)) {
-                    if (!readFully(input, prefix, true)) return;
+                    Deadline[] frameDeadline = {null};
+                    if (!readFully(input, prefix, true, connection, frameDeadline, connection.endpoint.getTimeoutMillis())) return;
                     int size = ByteBuffer.wrap(prefix).getInt();
                     if (size < 1 || size > limit - 4) throw new IOException("invalid frame length");
                     byte[] frame = new byte[size];
-                    readFully(input, frame, false);
+                    readFully(input, frame, false, connection, frameDeadline, connection.endpoint.getTimeoutMillis());
                     // Prefix was already included in admission above. Preserve the
                     // total wire budget on the envelope so forwarding it does not
                     // deduct another prefix from its maximum encoded size.
@@ -197,9 +222,13 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             }
         }
 
-        private static boolean readFully(InputStream input, byte[] bytes, boolean idleAllowed) throws IOException {
+        private static boolean readFully(InputStream input, byte[] bytes, boolean idleAllowed, Connection<Socket> connection,
+                                         Deadline[] deadline, int timeoutMillis) throws IOException {
             int offset = 0;
             while (offset < bytes.length) {
+                int remaining = deadline[0] == null ? timeoutMillis
+                        : (int) Math.min(Integer.MAX_VALUE, deadline[0].remainingMillis());
+                connection.socket.setSoTimeout(remaining);
                 int count;
                 try {
                     count = input.read(bytes, offset, bytes.length - offset);
@@ -211,6 +240,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                     if (idleAllowed && offset == 0) return false;
                     throw new EOFException("truncated frame");
                 }
+                if (deadline[0] == null) deadline[0] = Deadline.afterMillis(timeoutMillis);
                 offset += count;
             }
             return true;
@@ -382,7 +412,8 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                     lock.notifyAll();
                 }
             } catch (IOException | RuntimeException failure) {
-                CommunicationError.Code code = failure instanceof SSLException ? CommunicationError.Code.SECURITY
+                CommunicationError.Code code = connection.timedOut ? CommunicationError.Code.TIMEOUT
+                        : failure instanceof SSLException ? CommunicationError.Code.SECURITY
                         : failure instanceof SocketTimeoutException ? CommunicationError.Code.TIMEOUT : CommunicationError.Code.IO;
                 fail(connection, State.FAILED, error(code, "connect failed", failure));
             }
@@ -403,7 +434,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                 }
                 if (completed != null) completed.run();
             } catch (IOException | RuntimeException failure) {
-                fail(connection, State.FAILED, error(CommunicationError.Code.IO, "send failed", failure));
+                fail(connection, State.FAILED, error(connection.timedOut ? CommunicationError.Code.TIMEOUT : CommunicationError.Code.IO, "send failed", failure));
             }
         }
 
@@ -557,6 +588,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         final ArrayDeque<Send> queue = new ArrayDeque<>();
         volatile S socket;
         volatile boolean secure;
+        volatile boolean timedOut;
         boolean ready;
         Thread announcing;
         Send writing;

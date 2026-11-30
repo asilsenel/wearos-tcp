@@ -75,8 +75,9 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
         @Override void open(SocketProtocolAdapter.Connection<DatagramSocket> connection) throws IOException {
             DatagramSocket socket = new DatagramSocket(null);
             if (!publish(connection, socket)) return;
-            socket.setSoTimeout(connection.endpoint.getTimeoutMillis());
-            socket.connect(InetAddress.getByName(connection.endpoint.getHost()), connection.endpoint.getPort());
+            Deadline deadline = Deadline.afterMillis(connection.endpoint.getTimeoutMillis());
+            socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+            socket.connect(Deadline.resolve(connection.endpoint.getHost(), deadline)[0], connection.endpoint.getPort());
         }
 
         @Override byte[] encode(MessageEnvelope message, CommunicationConfiguration configuration) throws IOException {
@@ -84,7 +85,10 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
         }
 
         @Override void write(SocketProtocolAdapter.Connection<DatagramSocket> connection, byte[] bytes) throws IOException {
-            connection.socket.send(new DatagramPacket(bytes, bytes.length));
+            DatagramSocket socket = connection.socket;
+            WriteWatchdog<DatagramSocket> watchdog = WriteWatchdog.arm(connection.endpoint.getTimeoutMillis(), socket, () -> { connection.timedOut = true; dispose(socket); });
+            try { socket.send(new DatagramPacket(bytes, bytes.length)); }
+            finally { watchdog.cancel(); }
         }
 
         @Override void read(SocketProtocolAdapter.Connection<DatagramSocket> connection) throws IOException {
