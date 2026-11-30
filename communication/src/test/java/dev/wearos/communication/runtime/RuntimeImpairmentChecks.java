@@ -11,8 +11,31 @@ import java.util.concurrent.*;
 /** Application-layer loopback impairment; no system network configuration is changed. */
 public final class RuntimeImpairmentChecks {
     public static void main(String[] args) throws Exception {
-        jitterLossAndDuplicateEcho(); unavailableAlternative(); simultaneousLossExhaustsBudget();
-        System.out.println("RuntimeImpairmentChecks passed scenarios=3");
+        jitterLossAndDuplicateEcho(); unavailableAlternative(); simultaneousLossExhaustsBudget(); candidateRotation();
+        System.out.println("RuntimeImpairmentChecks passed scenarios=4");
+    }
+    private static void candidateRotation() throws Exception {
+        FaultPeer peer = new FaultPeer(); ExecutorService io = Executors.newFixedThreadPool(4);
+        AdaptiveRuntime runtime = null;
+        try {
+            List<CommunicationConfiguration> configs = Arrays.asList(config(CommunicationConfiguration.WireMode.VERSIONED_TCP),
+                    config(CommunicationConfiguration.WireMode.VERSIONED_TCP), config(CommunicationConfiguration.WireMode.VERSIONED_TCP));
+            Set<CommunicationConfiguration> observed = Collections.newSetFromMap(new ConcurrentHashMap<CommunicationConfiguration, Boolean>());
+            List<AdaptiveRuntime.Candidate> candidates = new ArrayList<>();
+            for (int i = 0; i < configs.size(); i++) candidates.add(new AdaptiveRuntime.Candidate("route-" + i, peer.tcpEndpoint(), configs.get(i)));
+            runtime = new AdaptiveRuntime(c -> { observed.add(c); return new SocketProtocolAdapter(io); }, System::nanoTime,
+                    candidates, new CommunicationPolicy(false, true, true, CommunicationConfiguration.Delivery.BEST_EFFORT),
+                    new AdaptiveRuntime.Listener() {
+                        public void onStatus(AdaptiveRuntime.Status s) { }
+                        public void onMessage(MessageEnvelope m) { }
+                        public void onError(CommunicationError e) { }
+                    }, new AdaptiveRuntime.Settings(30, 200, 100, 3, 4, 3000, 40, 150), new AdaptiveSelector(System::nanoTime), new Random(4));
+            runtime.start();
+            await(() -> observed.size() == 3, 3000, "healthy standby starved third configured candidate");
+        } finally {
+            if (runtime != null) { runtime.close(); check(runtime.awaitTermination(3, TimeUnit.SECONDS), "rotation teardown"); }
+            peer.close(); io.shutdownNow(); io.awaitTermination(2, TimeUnit.SECONDS);
+        }
     }
     private static void jitterLossAndDuplicateEcho() throws Exception {
         try (Fixture f = new Fixture(false, false)) {
