@@ -32,13 +32,13 @@ Script Java 8 API uyumuyla derler ve `*Checks` yürütülebilir testlerini çal�
 
 ## Android derleme
 
-Mevcut yapı: Java, AGP 7.3.0, Gradle 7.4, compile SDK 33, min SDK 28, target SDK 30. SDK yolu yerel ortamda yapılandırıldıktan sonra:
+Mevcut yapı: Java, AGP 9.5.3, Gradle 9.9.4, compile SDK 36, min SDK 28, target SDK 35. Derlemek için JDK 17 veya üstü, projeyi Android Studio'da açmak için Rabbit 2 (2026.2.2) veya daha yeni bir sürüm gerekir. SDK yolu yerel ortamda yapılandırıldıktan sonra:
 
 ```sh
-./gradlew :app:assembleDebug --no-daemon
+./gradlew assembleDebug check
 ```
 
-Bu geliştirme ortamında Android SDK bulunmadığı için APK derlemesi kaynak derlemesine geçmeden engellendi. Emülatör/fiziksel cihaz, yuvarlak ekran, sensör, güç tüketimi ve gerçek radyo geçişi doğrulanmadı. SDK yolu veya makineye özel ayarlar repoya eklenmez.
+Bu komut APK'yı derler, lint'i ve bütün testleri çalıştırır; CI da aynı görevleri kullanır. Uygulama yuvarlak ekranlı Wear OS emülatöründe elle denendi. Fiziksel saat, güç tüketimi ve gerçek radyo geçişi doğrulanmadı; ayrıntılar [Android belgesinde](docs/ANDROID.md#verification). SDK yolu veya makineye özel ayarlar repoya eklenmez.
 
 Legacy karşı uç denemesinde `nc -l 5555` kullanılabilir; bu komut dinleyici açar ve ortamınıza göre LAN'a açık olabilir. Yalnızca kendi yetkili test ağınızda kullanın. Legacy karşı uç versioned oturum protokolünü desteklemez. Repodaki JVM test alıcıları güvenlik amacıyla yalnızca loopback'e bağlanır.
 

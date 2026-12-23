@@ -6,6 +6,10 @@ Legacy TCP remains UTF-8 text terminated by one newline. Newline and carriage re
 
 Session control is owned by `dev.wearos.communication.session.SessionWire` from the session worker. Adapters transport its reserved control envelopes opaquely; they do not duplicate or interpret hello/probe/resume. Secure switching requires the peer’s explicit nonce and session-bound acknowledgement. No zero-downtime or exactly-once guarantee is made.
 
+On TCP, each versioned frame follows its own length, a 4-byte big-endian integer. UDP needs none, because one datagram is one frame.
+
+Write the length and the frame in a single call, and set `TCP_NODELAY` on both ends. Otherwise Nagle's algorithm holds the second small write until the first is acknowledged, and the receiver may delay that acknowledgement by about 40 ms. Every round trip then takes that much longer, which biases the adaptive mode towards UDP. The same applies to a legacy line and its newline. `LatencyChecks` covers the adapter and both bundled peers.
+
 The bundled `PeerProtocolServer` binds loopback only, limits concurrent sockets, and applies an idle timeout. LAN binding is intentionally absent from its default constructor and requires a future explicit lab-only option. Session control remains owned by `SessionWire` and its bounded volatile resume state.
 
 ## End-to-end control sequence
