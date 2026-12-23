@@ -20,6 +20,7 @@ public final class RuntimeSafetyChecks {
         repeatedStartCreatesOneSession();
         closeDuringConnectIgnoresLateCallback();
         callbackOverloadFailsClosed();
+        sendDuringHandoverUsesTheSource();
         System.out.println("RuntimeSafetyChecks passed");
     }
 
@@ -114,6 +115,37 @@ public final class RuntimeSafetyChecks {
         } finally { runtime.close(); runtime.awaitTermination(2000, TimeUnit.MILLISECONDS); factory.close(); }
     }
 
+    /** The source stays validated until the target commits, so a handover must not refuse messages. */
+    private static void sendDuringHandoverUsesTheSource() throws Exception {
+        Factory factory = new Factory();
+        factory.insecureProbeDelayMillis = 80; // Makes the secure candidate preferable.
+        CompletableFuture<String> sent = new CompletableFuture<>();
+        AtomicReference<AdaptiveRuntime> owner = new AtomicReference<>();
+        AdaptiveRuntime runtime = new AdaptiveRuntime(factory, System::nanoTime, Arrays.asList(
+                new AdaptiveRuntime.Candidate("insecure", ENDPOINT, INSECURE),
+                new AdaptiveRuntime.Candidate("secure", ENDPOINT, SECURE)),
+                new CommunicationPolicy(false, true, true, CommunicationConfiguration.Delivery.BEST_EFFORT),
+                new AdaptiveRuntime.Listener() {
+                    public void onStatus(AdaptiveRuntime.Status status) {
+                        if (status.state != AdaptiveRuntime.State.SWITCHING || factory.deferConnect) return;
+                        factory.deferConnect = true; // The target never connects: the handover stays open until its deadline.
+                        factory.insecureProbeDelayMillis = 1;
+                        owner.get().send("during-handover".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                error -> sent.complete(error == null ? "sent" : error.getCode() + " " + error.getMessage()));
+                    }
+                    public void onMessage(MessageEnvelope message) { }
+                    public void onError(CommunicationError error) { }
+                }, new AdaptiveRuntime.Settings(20, 40, 30, 100, 8, 1000, 1, 10),
+                new dev.wearos.communication.intelligence.AdaptiveSelector(System::nanoTime), new Random(4));
+        owner.set(runtime);
+        try {
+            runtime.start();
+            String result = sent.get(5, TimeUnit.SECONDS);
+            check("sent".equals(result), "message sent during a handover ended with: " + result);
+            check(factory.payloads("insecure").contains("during-handover"), "message did not use the source route");
+        } finally { runtime.close(); runtime.awaitTermination(2000, TimeUnit.MILLISECONDS); factory.close(); }
+    }
+
     private static AdaptiveRuntime runtime(Factory factory, List<AdaptiveRuntime.Candidate> candidates,
                                            CommunicationPolicy policy) {
         return runtime(factory, candidates, policy, new AtomicInteger());
@@ -167,12 +199,19 @@ public final class RuntimeSafetyChecks {
         void failSecureActive() { for (FakeAdapter a : created) if (a.configuration.getSecurityMode() == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED && a.state == ProtocolAdapter.State.CONNECTED) a.fail(); }
         boolean noInsecureAfterSecure() { boolean secure = false; for (FakeAdapter a : created) { if (a.configuration.getSecurityMode() == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED) secure = true; if (secure && a.configuration.getSecurityMode() != CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED) return false; } return true; }
         boolean noDeliveryBelowOrderedAfterSecure() { boolean ordered = false; for (FakeAdapter a : created) { if (a.configuration.getDelivery() == CommunicationConfiguration.Delivery.ORDERED) ordered = true; if (ordered && a.configuration.getDelivery().ordinal() < CommunicationConfiguration.Delivery.ORDERED.ordinal()) return false; } return true; }
+        List<String> payloads(String security) {
+            List<String> all = new ArrayList<>();
+            for (FakeAdapter a : created)
+                if ((a.configuration.getSecurityMode() == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED) == "secure".equals(security)) all.addAll(a.payloads);
+            return all;
+        }
         void close() { callbacks.shutdownNow(); }
     }
 
     private static final class FakeAdapter implements ProtocolAdapter {
         final CommunicationConfiguration configuration; final Factory factory; final String peerId = "trusted-peer";
         volatile State state = State.NEW; volatile Listener listener; volatile Completion connectCompletion; int sends;
+        final Queue<String> payloads = new ConcurrentLinkedQueue<>();
         FakeAdapter(CommunicationConfiguration configuration, Factory factory) { this.configuration = configuration; this.factory = factory; }
         public void configure(CommunicationConfiguration ignored) { state = State.CONFIGURED; }
         public void connect(Endpoint endpoint, Listener listener, Completion completion) { this.listener = listener; this.connectCompletion = completion; state = State.CONNECTING; if (!factory.deferConnect) finishConnect(factory.alwaysFailConnect ? new CommunicationError(CommunicationError.Code.IO, "injected", null) : null); }
@@ -180,7 +219,7 @@ public final class RuntimeSafetyChecks {
         public void send(MessageEnvelope message, Completion completion) {
             sends++;
             if (!SessionWire.isControl(message)) {
-                String payload = new String(message.getPayload(), java.nio.charset.StandardCharsets.UTF_8);
+                payloads.add(new String(message.getPayload(), java.nio.charset.StandardCharsets.UTF_8));
                 long delay = !capabilities().hasAuthenticatedEncryption() ? factory.insecureProbeDelayMillis : 1L;
                 factory.callbacks.schedule(() -> {
                     if (state != State.CLOSED && listener != null) listener.onMessage(message);
