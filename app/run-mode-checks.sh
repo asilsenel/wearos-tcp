@@ -1,4 +1,5 @@
 #!/bin/sh
+# Compiles the app classes that must stay free of Android types and runs every app check on the JVM.
 set -eu
 
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -8,12 +9,15 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-javac --release 8 -Xlint:all -d "$tmp_dir/classes" \
-  "$repo_dir/app/src/main/java/asilsenel/example/app/CommunicationMode.java" \
-  "$repo_dir/app/src/test/java/asilsenel/example/app/CommunicationModeChecks.java" \
-  "$repo_dir/communication/src/main/java/dev/wearos/communication/CommunicationConfiguration.java" \
-  "$repo_dir/communication/src/main/java/dev/wearos/communication/CommunicationPolicy.java" \
-  "$repo_dir/communication/src/main/java/dev/wearos/communication/MonotonicClock.java"
+cd "$repo_dir"
+{
+  find communication/src/main/java app/src/test/java -name '*.java' -print
+  printf 'app/src/main/java/asilsenel/example/app/%s.java\n' CommunicationMode PeerConnection
+} > "$tmp_dir/sources"
+javac --release 8 -encoding UTF-8 -Xlint:all -d "$tmp_dir/classes" @"$tmp_dir/sources"
 
-java -ea -cp "$tmp_dir/classes" asilsenel.example.app.CommunicationModeChecks
-printf '%s\n' 'CommunicationModeChecks: PASS'
+for source in app/src/test/java/asilsenel/example/app/*Checks.java; do
+  suite=$(basename "$source" .java)
+  java -ea -cp "$tmp_dir/classes" "asilsenel.example.app.$suite"
+  printf '%s: PASS\n' "$suite"
+done

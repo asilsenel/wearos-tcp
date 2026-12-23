@@ -2,9 +2,6 @@ plugins {
     id 'java-library'
 }
 
-sourceCompatibility = JavaVersion.VERSION_1_8
-targetCompatibility = JavaVersion.VERSION_1_8
-
 java {
     sourceCompatibility = JavaVersion.VERSION_1_8
     targetCompatibility = JavaVersion.VERSION_1_8
@@ -12,6 +9,9 @@ java {
 
 // Tests deliberately use the JDK only. Gradle's default test task does not
 // discover main-method suites, so run each explicitly as part of check.
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
+}
 fileTree('src/test/java').matching { include '**/*Checks.java' }.files.sort().each { source ->
     def className = file('src/test/java').toPath().relativize(source.toPath())
             .toString().replace(File.separator, '.').replaceAll(/\.java$/, '')
@@ -22,4 +22,11 @@ fileTree('src/test/java').matching { include '**/*Checks.java' }.files.sort().ea
         enableAssertions = true
     }
     tasks.named('check') { dependsOn suite }
+}
+
+tasks.register('runtimeSoak', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.wearos.communication.runtime.RuntimeSoak')
+    enableAssertions = true
 }

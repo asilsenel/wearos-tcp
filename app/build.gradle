@@ -3,42 +3,46 @@ plugins {
 }
 
 android {
-    namespace 'asilsenel.example.app'
-    compileSdk 33
+    namespace = 'asilsenel.example.app'
+    compileSdk = 36
 
     defaultConfig {
-        applicationId "asilsenel.example.app"
-        minSdk 28
-        targetSdk 30
-        versionCode 1
-        versionName "1.0"
-
+        applicationId = 'asilsenel.example.app'
+        minSdk = 28
+        // Not 36: from there on Wear OS 6 keeps an app running after the screen dims, so
+        // onPause() would no longer end streaming and sensor sampling with the wrist down.
+        targetSdk = 35
+        versionCode = 1
+        versionName = '1.0'
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    buildFeatures {
-        viewBinding true
-    }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
 }
 
+// The checks are main-method suites; run-mode-checks.sh runs them, not Gradle's test tasks.
+tasks.withType(Test).configureEach {
+    failOnNoDiscoveredTests = false
+}
+
+tasks.register('modeChecks', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'sh', rootProject.file('app/run-mode-checks.sh').absolutePath
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('modeChecks')
+}
+
 dependencies {
-
     implementation project(':communication')
-
-    implementation 'com.google.android.gms:play-services-wearable:18.0.0'
-    implementation 'androidx.percentlayout:percentlayout:1.0.0'
-    implementation "androidx.wear:wear-input:1.1.0"
-    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
-    implementation 'androidx.recyclerview:recyclerview:1.2.1'
-    implementation 'androidx.wear:wear:1.2.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.wear:wear:1.4.0'
 }

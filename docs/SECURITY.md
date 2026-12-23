@@ -12,13 +12,13 @@ Frame and queue limits constrain individual connections. They are not a comprehe
 
 ## Device and privacy scope
 
-Accelerometer capture is opt-in and foreground-owned. No health/body sensor permissions or background service are introduced. Android runtime behavior, round-screen layout and power use require SDK/device validation. Avoid logging message payloads, credentials, certificates with private keys, or full sensor histories.
+Accelerometer capture is opt-in and foreground-owned. No health/body sensor permissions or background service are introduced. Behavior on a physical watch and power use still require validation; `ANDROID.md` lists what was run on an emulator. Avoid logging message payloads, credentials, certificates with private keys, or full sensor histories.
 
 TLS regression tests generate temporary certificates using the existing JDK toolchain. These fixtures must not be reused as application credentials. No verification-bypass trust manager is acceptable in production code.
 
 ## Dependencies and licensing
 
-The portable communication module adds no third-party runtime dependencies. Existing Android dependencies remain declared in `app/build.gradle`; this work does not certify their vulnerability status or upgrade their versions. A release needs a current dependency inventory, vulnerability assessment, and license/notice review.
+The portable communication module adds no third-party runtime dependencies. The app's only third-party dependency is `androidx.wear:wear`, declared in `app/build.gradle`; this work does not certify its vulnerability status. A release needs a current dependency inventory, vulnerability assessment, and license/notice review.
 
 The original README asserted MIT licensing, but no LICENSE/NOTICE file was found in the audited repository. This mission does not create or infer a license grant on the owner's behalf. Existing sound and image assets also require provenance/redistribution confirmation before commercial distribution. Research links and illustrative architecture are not license clearance for prospective protocol libraries.
 
