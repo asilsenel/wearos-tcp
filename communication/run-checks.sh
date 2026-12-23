@@ -11,7 +11,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 cd "$module_dir"
 find src/main/java src/test/java -name '*.java' -print | sort > "$check_dir/sources"
-javac --release 8 -Xlint:all -d "$check_dir/classes" @"$check_dir/sources"
+javac --release 8 -encoding UTF-8 -Xlint:all -d "$check_dir/classes" @"$check_dir/sources"
 find src/test/java -name '*Checks.java' -print | sort > "$check_dir/checks"
 suite_count=0
 while IFS= read -r source; do
