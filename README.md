@@ -38,7 +38,7 @@ Mevcut yapı: Java, AGP 9.5.3, Gradle 9.9.4, compile SDK 36, min SDK 28, target 
 ./gradlew assembleDebug check
 ```
 
-Bu komut APK'yı derler, lint'i ve bütün testleri çalıştırır; CI da aynı görevleri kullanır. Uygulama yuvarlak ekranlı Wear OS emülatöründe elle denendi. Fiziksel saat, güç tüketimi ve gerçek radyo geçişi doğrulanmadı; ayrıntılar [Android belgesinde](docs/ANDROID.md#verification). SDK yolu veya makineye özel ayarlar repoya eklenmez.
+Bu komut APK'yı derler, lint'i ve bütün testleri çalıştırır; CI da aynı görevleri kullanır. Uygulama Wear OS emülatörlerinde (Android 11 ve 15) elle denendi. Fiziksel saat, güç tüketimi ve gerçek radyo geçişi doğrulanmadı; ayrıntılar [Android belgesinde](docs/ANDROID.md#verification). SDK yolu veya makineye özel ayarlar repoya eklenmez.
 
 Legacy karşı uç denemesinde `nc -l 5555` kullanılabilir; bu komut dinleyici açar ve ortamınıza göre LAN'a açık olabilir. Yalnızca kendi yetkili test ağınızda kullanın. Legacy karşı uç versioned oturum protokolünü desteklemez. Repodaki JVM test alıcıları güvenlik amacıyla yalnızca loopback'e bağlanır.
 

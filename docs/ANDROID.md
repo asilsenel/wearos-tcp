@@ -32,12 +32,19 @@ The app compiles against SDK 36 and targets 35, which Google Play has required o
 
 ## Verification
 
-On 2026-12-23 the app was run by hand on a round 384×384 Wear OS 3 emulator (Android 11), against receivers on the host machine:
+On 2026-12-23 the app was run by hand on Wear OS emulators, against receivers on the host machine.
 
-- All four modes connected and delivered the OK message. The UDP, adaptive and TLS sessions also received its echo; legacy mode received a line from the server.
+Round screen, Wear OS 3 (Android 11):
+
+- All four modes connected and delivered the OK message. The UDP, adaptive and TLS sessions also received its echo.
 - A TLS server with an untrusted certificate was refused. The same server was accepted once its test CA had been added to the emulator.
 - When the peer reset the connection, the screen showed the reason. OK was then refused, without its sound.
 - The accelerometer sent 10 samples per second over UDP, and their echoes were not shown as messages.
-- Leaving the app closed every connection, and returning showed that streaming had been paused.
+- Opening another app closed every connection, and returning showed that streaming had been paused.
 
-Not verified: a physical watch, battery use, real radio changes such as Wi-Fi to Bluetooth, a protocol handover on Android, activity recreation, and square screens. The emulator ran without hardware acceleration, so its timings say nothing about a watch.
+Square screen, Wear OS 5.1 (Android 15), where the rules for target SDK 35 apply:
+
+- Connecting without a network showed the failure. With one, legacy mode delivered the OK message and displayed a line from the server.
+- Turning the screen off closed the connection. With the always-on display enabled, dimming paused and stopped the activity as well.
+
+Not verified: a physical watch, battery use, real radio changes such as Wi-Fi to Bluetooth, a protocol handover on Android, activity recreation, and Wear OS 6. The emulators ran without hardware acceleration, so their timings say nothing about a watch.
