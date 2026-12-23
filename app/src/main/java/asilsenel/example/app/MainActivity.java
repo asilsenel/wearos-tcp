@@ -24,22 +24,18 @@ import dev.wearos.communication.CommunicationPolicy;
 import dev.wearos.communication.MessageEnvelope;
 import dev.wearos.communication.MonotonicClock;
 import dev.wearos.communication.ProtocolAdapter;
-import dev.wearos.communication.intelligence.AdaptiveSelector;
-import dev.wearos.communication.intelligence.QualityEstimator;
+import dev.wearos.communication.runtime.AdaptiveRuntime;
 import dev.wearos.communication.session.SessionManager;
 import dev.wearos.communication.transport.SocketProtocolAdapter;
 import dev.wearos.communication.transport.UdpProtocolAdapter;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
@@ -53,13 +49,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class MainActivity extends Activity {
     private static final int SERVER_PORT = 5555;
     private static final String LEGACY_OK_SUFFIX = " is OK";
-    private static final String PROBE_PREFIX = "__WEAROS_LAB_PROBE_V1__:";
-    private static final long PROBE_TIMEOUT_MS = 2000;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Set<Network> availableNetworks = new HashSet<>();
-    private final Map<CommunicationConfiguration.WireMode, ProtocolAdapter> preparedAdapters = new ConcurrentHashMap<>();
-    private final Set<ProtocolAdapter> validatedAdapters = java.util.Collections.newSetFromMap(new ConcurrentHashMap<ProtocolAdapter, Boolean>());
-    private final Map<String, Long> pendingProbeIds = new HashMap<>();
     private volatile long activityGeneration;
     private volatile long sensorGeneration;
     private final AtomicReference<SensorSampler.Sample> latestUiSample = new AtomicReference<>();
@@ -89,12 +80,7 @@ public final class MainActivity extends Activity {
     private ProtocolAdapter legacyAdapter;
     private CommunicationMode activeMode;
     private String endpointHost;
-    private QualityEstimator tcpQuality;
-    private QualityEstimator udpQuality;
-    private AdaptiveSelector adaptiveSelector;
-    private int probeRemaining;
-    private String probingRoute;
-    private Runnable probeBatchCompletion;
+    private AdaptiveRuntime adaptiveRuntime;
 
     private final MonotonicClock clock = new MonotonicClock() {
         @Override public long nanoTime() { return System.nanoTime(); }
@@ -153,12 +139,15 @@ public final class MainActivity extends Activity {
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network network) {
                 if (generation != networkGeneration) return;
+                availableNetworks.clear();
                 availableNetworks.add(network);
+                if (adaptiveRuntime != null) adaptiveRuntime.networkChanged(true);
                 updateNetworkStatus();
             }
             @Override public void onLost(Network network) {
                 if (generation != networkGeneration) return;
                 availableNetworks.remove(network);
+                if (adaptiveRuntime != null && availableNetworks.isEmpty()) adaptiveRuntime.networkChanged(false);
                 updateNetworkStatus();
             }
         };
@@ -233,8 +222,6 @@ public final class MainActivity extends Activity {
                 if (!mainHandler.post(command)) throw new IllegalStateException("main looper unavailable");
             }
         };
-        preparedAdapters.clear();
-        validatedAdapters.clear();
     }
 
     private void connectLegacy(final long generation) {
@@ -269,13 +256,42 @@ public final class MainActivity extends Activity {
     }
 
     private void connectSession(final CommunicationMode mode, final long generation) {
+        if (mode == CommunicationMode.ADAPTIVE_LAB_TCP_UDP) {
+            final ProtocolAdapter.Endpoint endpoint = new ProtocolAdapter.Endpoint(endpointHost, SERVER_PORT, 5000);
+            final List<CommunicationConfiguration> configs = mode.adaptiveConfigurations();
+            List<AdaptiveRuntime.Candidate> candidates = new ArrayList<>();
+            candidates.add(new AdaptiveRuntime.Candidate("tcp", endpoint, configs.get(0)));
+            candidates.add(new AdaptiveRuntime.Candidate("udp", endpoint, configs.get(1)));
+            final ThreadPoolExecutor runtimeIoExecutor = ioExecutor;
+            adaptiveRuntime = new AdaptiveRuntime(new SessionManager.AdapterFactory() {
+                @Override public ProtocolAdapter create(CommunicationConfiguration configuration) {
+                    return configuration.getWireMode() == CommunicationConfiguration.WireMode.UDP_ENVELOPE
+                            ? new UdpProtocolAdapter(runtimeIoExecutor) : new SocketProtocolAdapter(runtimeIoExecutor);
+                }
+            }, clock, candidates, mode.policy(), new AdaptiveRuntime.Listener() {
+                @Override public void onStatus(final AdaptiveRuntime.Status status) {
+                    postForActivity(generation, new Runnable() { @Override public void run() {
+                        boolean connected = status.state == AdaptiveRuntime.State.ACTIVE || status.state == AdaptiveRuntime.State.DEGRADED
+                                || status.state == AdaptiveRuntime.State.EVALUATING;
+                        showAdaptiveStatus(status, connected);
+                    } });
+                }
+                @Override public void onMessage(final MessageEnvelope message) {
+                    postForActivity(generation, new Runnable() { @Override public void run() { onSessionMessage(message, generation); } });
+                }
+                @Override public void onError(final CommunicationError error) {
+                    postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Adaptive: " + error.getMessage(), false); } });
+                }
+            });
+            adaptiveRuntime.start();
+            return;
+        }
         final CommunicationConfiguration first = mode.initialConfiguration();
         final CommunicationPolicy policy = mode.policy();
         sessionManager = new SessionManager(new SessionManager.AdapterFactory() {
             @Override public ProtocolAdapter create(CommunicationConfiguration configuration) {
                 ProtocolAdapter adapter = configuration.getWireMode() == CommunicationConfiguration.WireMode.UDP_ENVELOPE
                         ? new UdpProtocolAdapter(ioExecutor) : new SocketProtocolAdapter(ioExecutor);
-                preparedAdapters.put(configuration.getWireMode(), adapter);
                 return adapter;
             }
         }, clock, scheduler, callbackExecutor, new SessionManager.Listener() {
@@ -283,10 +299,12 @@ public final class MainActivity extends Activity {
                 if (state == SessionManager.State.ACTIVE) {
                     postForActivity(generation, new Runnable() { @Override public void run() { showStatus(mode == CommunicationMode.VERSIONED_TCP_TLS ? "Secure TLS session active" : "Validated session active", true); } });
                 } else if (state == SessionManager.State.FAILED || state == SessionManager.State.CLOSED) {
-                    postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Session " + state.name().toLowerCase(), false); } });
+                    postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Session " + state.name().toLowerCase(java.util.Locale.ROOT), false); } });
                 }
             }
-            @Override public void onMessage(MessageEnvelope message) { onSessionMessage(message, generation); }
+            @Override public void onMessage(final MessageEnvelope message) {
+                postForActivity(generation, new Runnable() { @Override public void run() { onSessionMessage(message, generation); } });
+            }
             @Override public void onError(final CommunicationError error, SessionManager.Stage stage) {
                 postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Session: " + error.getMessage(), false); } });
             }
@@ -296,159 +314,32 @@ public final class MainActivity extends Activity {
                     @Override public void onComplete(CommunicationError error) {
                         if (!foreground || generation != activityGeneration || sessionManager == null) return;
                         if (error != null) return;
-                        markCurrentValidated(first.getWireMode());
-                        if (mode == CommunicationMode.ADAPTIVE_LAB_TCP_UDP) beginAdaptiveDemo(generation);
                     }
                 });
     }
 
     private void onSessionMessage(MessageEnvelope envelope, final long generation) {
-        if (!foreground || generation != activityGeneration || sessionManager == null) return;
+        if (!foreground || generation != activityGeneration || (sessionManager == null && adaptiveRuntime == null)) return;
         final String text = new String(envelope.getPayload(), StandardCharsets.UTF_8);
-        Long sentAt = pendingProbeIds.remove(text);
-        if (sentAt != null) {
-            if (probingRoute != null) {
-                QualityEstimator routeEstimator = estimator(probingRoute);
-                routeEstimator.deliveredBytes(text.getBytes(StandardCharsets.UTF_8).length);
-                routeEstimator.echo(text);
-            }
-            if (probeRemaining > 0) sendNextProbe(generation, probeBatchCompletion);
-            else if (probeBatchCompletion != null) {
-                Runnable completion = probeBatchCompletion;
-                probeBatchCompletion = null;
-                completion.run();
-            }
-            return;
-        }
         if (text.startsWith("SENSOR/1,")) return;
         postForActivity(generation, new Runnable() { @Override public void run() { showIncoming(text); } });
     }
 
-    private void beginAdaptiveDemo(final long generation) {
-        if (!foreground || generation != activityGeneration || sessionManager == null) return;
-        adaptiveSelector = new AdaptiveSelector(clock);
-        tcpQuality = new QualityEstimator(clock, 16, 30_000_000_000L, .25);
-        udpQuality = new QualityEstimator(clock, 16, 30_000_000_000L, .25);
-        probingRoute = "tcp";
-        runProbeBatch(generation, "tcp", new Runnable() {
-            @Override public void run() {
-                sessionManager.handover(new ProtocolAdapter.Endpoint(endpointHost, SERVER_PORT, 5000),
-                        activeMode.adaptiveConfigurations().get(1), new SessionManager.Completion() {
-                            @Override public void onComplete(CommunicationError error) {
-                                if (!foreground || generation != activityGeneration || sessionManager == null) return;
-                                if (error != null) { postForActivity(generation, new Runnable() { @Override public void run() { showStatus("TCP measurements complete; UDP peer handover unavailable", true); } }); return; }
-                                markCurrentValidated(CommunicationConfiguration.WireMode.UDP_ENVELOPE);
-                                probingRoute = "udp";
-                                runProbeBatch(generation, "udp", new Runnable() { @Override public void run() { chooseAdaptiveRoute(generation); } });
-                            }
-                        });
-            }
-        });
-    }
-
-    private void runProbeBatch(final long generation, final String route, final Runnable done) {
-        if (!foreground || generation != activityGeneration || sessionManager == null) return;
-        probingRoute = route;
-        probeRemaining = 3;
-        probeBatchCompletion = done;
-        postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Adaptive lab: measuring " + route.toUpperCase() + " (3 bounded echoes)", true); } });
-        sendNextProbe(generation, done);
-    }
-
-    private void sendNextProbe(final long generation, final Runnable done) {
-        if (!foreground || generation != activityGeneration || sessionManager == null || scheduler == null) return;
-        if (probeRemaining <= 0) { if (done != null) done.run(); return; }
-        final String id = PROBE_PREFIX + UUID.randomUUID().toString();
-        probeRemaining--;
-        estimator(probingRoute).beginProbe(id);
-        pendingProbeIds.put(id, clock.nanoTime());
-        final String routeForProbe = probingRoute;
-        sessionManager.send(id.getBytes(StandardCharsets.UTF_8), new SessionManager.Completion() {
-            @Override public void onComplete(CommunicationError error) {
-                if (error != null) {
-                    mainHandler.post(new Runnable() { @Override public void run() {
-                        if (!foreground || generation != activityGeneration) return;
-                        if (pendingProbeIds.remove(id) != null) {
-                            estimator(routeForProbe).timeout(id);
-                            if (probeRemaining > 0) sendNextProbe(generation, probeBatchCompletion);
-                            else finishProbeBatch();
-                        }
-                    } });
-                }
-            }
-        });
-        scheduler.schedule(new Runnable() {
-            @Override public void run() {
-                mainHandler.post(new Runnable() { @Override public void run() {
-                        if (!foreground || generation != activityGeneration) return;
-                        if (pendingProbeIds.remove(id) != null) {
-                            estimator(routeForProbe).timeout(id);
-                            if (probeRemaining > 0) sendNextProbe(generation, probeBatchCompletion);
-                            else finishProbeBatch();
-                        }
-                    } });
-            }
-        }, PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-    }
-
-    private void finishProbeBatch() {
-        if (probeBatchCompletion != null) {
-            Runnable completion = probeBatchCompletion;
-            probeBatchCompletion = null;
-            completion.run();
+    private void showAdaptiveStatus(AdaptiveRuntime.Status status, boolean connected) {
+        StringBuilder text = new StringBuilder("Adaptive ").append(status.state.name().toLowerCase(java.util.Locale.ROOT));
+        if (status.activeId != null) text.append(" · ").append(status.activeId);
+        if (status.reason != null && !status.reason.isEmpty()) text.append(" · ").append(status.reason);
+        if (status.quality != null && !Double.isNaN(status.quality.getRttMillis())
+                && !Double.isNaN(status.quality.getLossFraction())) {
+            text.append(String.format(java.util.Locale.US, " · %.0fms RTT %.0f%% loss",
+                    status.quality.getRttMillis(), status.quality.getLossFraction() * 100.0));
+        } else if (status.state == AdaptiveRuntime.State.CONNECTING
+                || status.state == AdaptiveRuntime.State.EVALUATING) {
+            text.append(" · measuring");
         }
-    }
-
-    private void chooseAdaptiveRoute(final long generation) {
-        if (!foreground || generation != activityGeneration || sessionManager == null) return;
-        QualityEstimator.Estimate tcp = tcpQuality.estimate();
-        QualityEstimator.Estimate udp = udpQuality.estimate();
-        ProtocolAdapter tcpAdapter = preparedAdapters.get(CommunicationConfiguration.WireMode.VERSIONED_TCP);
-        ProtocolAdapter udpAdapter = preparedAdapters.get(CommunicationConfiguration.WireMode.UDP_ENVELOPE);
-        if (tcpAdapter == null || udpAdapter == null) return;
-        // A measured but retired route is not an eligible prepared candidate. Fresh peer
-        // validation is required before a production monitor can recommend it again.
-        List<AdaptiveSelector.Candidate> candidates = new ArrayList<>();
-        candidates.add(new AdaptiveSelector.Candidate("tcp", activeMode.adaptiveConfigurations().get(0), tcpAdapter.capabilities(), isValidatedLive(tcpAdapter),
-                !availableNetworks.isEmpty(), tcp.getSnapshot()));
-        candidates.add(new AdaptiveSelector.Candidate("udp", activeMode.adaptiveConfigurations().get(1), udpAdapter.capabilities(), isValidatedLive(udpAdapter),
-                !availableNetworks.isEmpty(), udp.getSnapshot()));
-        // CMW1 header + UUID session/message IDs + payload, plus the TCP length prefix.
-        int measuredPayloadBytes = 33 + 36 + 36 + PROBE_PREFIX.getBytes(StandardCharsets.UTF_8).length + 36 + 4;
-        AdaptiveSelector.Result result = adaptiveSelector.select(candidates, activeMode.policy(), measuredPayloadBytes, "udp", false);
-        final String selected = result.getSelectedId();
-        if (selected == null) {
-            showStatus("Adaptive selector found no eligible measured route: " + result.getReason(), true);
-            return;
-        }
-        if ("udp".equals(selected)) {
-            adaptiveSelector.recordSwitch("udp");
-            showStatus("Lab evaluation retained UDP; retired TCP needs fresh validation", true);
-            return;
-        }
-        sessionManager.handover(new ProtocolAdapter.Endpoint(endpointHost, SERVER_PORT, 5000),
-                activeMode.adaptiveConfigurations().get(0), new SessionManager.Completion() {
-                    @Override public void onComplete(CommunicationError error) {
-                        if (!foreground || generation != activityGeneration || sessionManager == null) return;
-                        if (error == null) {
-                            markCurrentValidated(CommunicationConfiguration.WireMode.VERSIONED_TCP);
-                            adaptiveSelector.recordSwitch("tcp");
-                            postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Adaptive selected TCP after measured TCP/UDP probes", true); } });
-                        }
-                    }
-                });
-    }
-
-    private QualityEstimator estimator(String route) { return "udp".equals(route) ? udpQuality : tcpQuality; }
-
-    private void markCurrentValidated(CommunicationConfiguration.WireMode mode) {
-        validatedAdapters.removeIf(adapter -> adapter.state() != ProtocolAdapter.State.CONNECTED);
-        ProtocolAdapter adapter = preparedAdapters.get(mode);
-        if (adapter != null && adapter.state() == ProtocolAdapter.State.CONNECTED) validatedAdapters.add(adapter);
-    }
-
-    private boolean isValidatedLive(ProtocolAdapter adapter) {
-        return validatedAdapters.contains(adapter) && adapter.state() == ProtocolAdapter.State.CONNECTED;
+        if (status.recoveryAttempts > 1) text.append(" · recovery attempts ").append(status.recoveryAttempts - 1);
+        if (status.lastError != null && !status.lastError.isEmpty()) text.append(" · ").append(status.lastError);
+        showStatus(text.toString(), connected);
     }
 
     private void sendOkConvention() {
@@ -480,7 +371,13 @@ public final class MainActivity extends Activity {
     private void sendPayload(String payload) {
         final long generation = activityGeneration;
         byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
-        if (sessionManager != null && sessionManager.state() == SessionManager.State.ACTIVE) {
+        if (adaptiveRuntime != null) {
+            adaptiveRuntime.send(bytes, new SessionManager.Completion() {
+                @Override public void onComplete(final CommunicationError error) {
+                    if (error != null) postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Send failed: " + error.getMessage(), isTransportActive()); } });
+                }
+            });
+        } else if (sessionManager != null && sessionManager.state() == SessionManager.State.ACTIVE) {
             sessionManager.send(bytes, new SessionManager.Completion() {
                 @Override public void onComplete(final CommunicationError error) {
                     if (error != null) postForActivity(generation, new Runnable() { @Override public void run() { showStatus("Send failed: " + error.getMessage(), isTransportActive()); } });
@@ -517,12 +414,15 @@ public final class MainActivity extends Activity {
     }
 
     private boolean isTransportActive() {
-        return (sessionManager != null && (sessionManager.state() == SessionManager.State.ACTIVE || sessionManager.state() == SessionManager.State.HANDING_OVER))
+        return (adaptiveRuntime != null && (adaptiveRuntime.status().state == AdaptiveRuntime.State.ACTIVE
+                || adaptiveRuntime.status().state == AdaptiveRuntime.State.DEGRADED
+                || adaptiveRuntime.status().state == AdaptiveRuntime.State.EVALUATING))
+                || (sessionManager != null && (sessionManager.state() == SessionManager.State.ACTIVE || sessionManager.state() == SessionManager.State.HANDING_OVER))
                 || (legacyAdapter != null && legacyAdapter.state() == ProtocolAdapter.State.CONNECTED);
     }
 
     private boolean isTransportBusy() {
-        return sessionManager != null || legacyAdapter != null || ioExecutor != null || scheduler != null;
+        return adaptiveRuntime != null || sessionManager != null || legacyAdapter != null || ioExecutor != null || scheduler != null;
     }
 
     private String localWifiIp() {
@@ -535,11 +435,11 @@ public final class MainActivity extends Activity {
 
     private void disconnectTransport(String status) {
         ++activityGeneration;
+        if (adaptiveRuntime != null) { adaptiveRuntime.close(); adaptiveRuntime = null; }
         if (sessionManager != null) { sessionManager.close(); sessionManager = null; }
         if (legacyAdapter != null) { legacyAdapter.close(); legacyAdapter = null; }
         if (scheduler != null) { scheduler.shutdownNow(); scheduler = null; }
         if (ioExecutor != null) { ioExecutor.shutdownNow(); ioExecutor = null; }
-        preparedAdapters.clear(); validatedAdapters.clear(); pendingProbeIds.clear(); probeRemaining = 0; probingRoute = null; probeBatchCompletion = null;
         connectButton.setText(R.string.set);
         root.setBackgroundColor(Color.rgb(139, 0, 0));
         if (foreground) messageView.setText(status);

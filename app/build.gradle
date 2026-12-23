@@ -30,6 +30,15 @@ android {
     }
 }
 
+tasks.register('modeChecks', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'sh', rootProject.file('app/run-mode-checks.sh').absolutePath
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('modeChecks')
+}
+
 dependencies {
 
     implementation project(':communication')

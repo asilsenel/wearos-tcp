@@ -28,6 +28,6 @@
         <item>Legacy TCP (newline; lab consent)</item>
         <item>Versioned TCP with TLS</item>
         <item>Lab UDP (unencrypted; lab consent)</item>
-        <item>TCP ↔ UDP lab evaluation (unencrypted; lab consent)</item>
+        <item>Continuous adaptive TCP ↔ UDP (unencrypted; lab consent)</item>
     </string-array>
 </resources>

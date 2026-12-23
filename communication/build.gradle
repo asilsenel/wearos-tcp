@@ -23,3 +23,10 @@ fileTree('src/test/java').matching { include '**/*Checks.java' }.files.sort().ea
     }
     tasks.named('check') { dependsOn suite }
 }
+
+tasks.register('runtimeSoak', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.wearos.communication.runtime.RuntimeSoak')
+    enableAssertions = true
+}
