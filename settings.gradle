@@ -1,8 +1,16 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
-        google()
+        // Only Google hosts the Android plugin. The portal passes lookups on to Maven Central, and if
+        // that answers with an error, such as a rate limit, the build ends before Google is asked.
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
         mavenCentral()
+        gradlePluginPortal()
     }
 }
 dependencyResolutionManagement {
