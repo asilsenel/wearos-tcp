@@ -21,6 +21,7 @@ public final class DeadlineChecks {
         slowDripFrameHasTotalDeadline();
         slowDripLegacyLineHasTotalDeadline();
         dnsDeadlineDoesNotBlockConnectWorker();
+        unansweredLookupDoesNotDelayOthers();
         blockedWriteIsClosedByBoundedWatchdog();
         watchdogCancellationAndStaleIdentityAreSafe();
         heldTlsHandshakeHasOverallDeadline();
@@ -87,6 +88,14 @@ public final class DeadlineChecks {
             result.awaitFailure();
             check(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 1500, "DNS deadline exceeded overall bound");
         } finally { adapter.close(); executor.shutdownNow(); }
+    }
+
+    /** The system resolver can take many seconds to give up, and nothing can interrupt it. */
+    private static void unansweredLookupDoesNotDelayOthers() throws Exception {
+        CountDownLatch answered = new CountDownLatch(1);
+        Deadline.DNS.execute(() -> { try { answered.await(); } catch (InterruptedException ignored) { } });
+        try { Deadline.resolve("127.0.0.1", Deadline.afterMillis(500)); }
+        finally { answered.countDown(); }
     }
 
     private static void blockedWriteIsClosedByBoundedWatchdog() throws Exception {

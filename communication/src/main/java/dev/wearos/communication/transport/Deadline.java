@@ -3,16 +3,18 @@ package dev.wearos.communication.transport;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Future;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /** Monotonic, non-extending deadline helpers used by transport operations. */
 final class Deadline {
-    private static final ThreadPoolExecutor DNS = new ThreadPoolExecutor(0, 2, 30, TimeUnit.SECONDS,
-            new ArrayBlockingQueue<Runnable>(2), r -> { Thread t = new Thread(r, "comm-dns"); t.setDaemon(true); return t; },
+    // One thread per lookup. With a queue the pool would start no second thread until that was full,
+    // so a single unanswered lookup would hold up every later connection, even one to an IP address.
+    static final ThreadPoolExecutor DNS = new ThreadPoolExecutor(0, 4, 30, TimeUnit.SECONDS,
+            new SynchronousQueue<Runnable>(), r -> { Thread t = new Thread(r, "comm-dns"); t.setDaemon(true); return t; },
             new ThreadPoolExecutor.AbortPolicy());
     final long nanos;
     private Deadline(long nanos) { this.nanos = nanos; }
@@ -46,7 +48,6 @@ final class Deadline {
             throw new IOException("DNS failed", cause == null ? failure : cause);
         } finally {
             if (!future.isDone()) future.cancel(true);
-            DNS.purge();
         }
     }
 }
