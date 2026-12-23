@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -21,7 +22,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLParameters;
@@ -31,12 +36,16 @@ import javax.net.ssl.SSLSocketFactory;
 /**
  * TCP with a bounded FIFO including the write in progress and an independent reader.
  * The caller owns the executor. At most one drain task and one owned reader exist
- * per adapter across reconnects. Writes have no automatic deadline; disconnect or
- * close cancels them by closing the connection's socket. Callbacks must not block.
- * JVM DNS resolution is not interrupted by socket closure and may outlast the
- * endpoint timeout. Receive timeouts measure inactivity, not a total frame deadline:
- * slow trickle input can extend a frame indefinitely. A timeout within a frame closes
- * the connection rather than attempting to resume at an ambiguous frame boundary.
+ * per adapter across reconnects. Callbacks must not block.
+ *
+ * The endpoint timeout bounds connection setup (DNS, TCP and TLS together), each write,
+ * and each incoming frame from its first byte; waiting for a frame to begin is not bounded.
+ * An expired deadline ends the connection with TIMEOUT rather than attempting to resume at
+ * an ambiguous frame boundary. JVM DNS resolution cannot be interrupted, so an abandoned
+ * lookup may still occupy a resolver thread after its deadline.
+ *
+ * Disconnect and close cancel pending writes and return without waiting for the network, so
+ * they are safe on an Android main thread. TLS sends its close_notify in the background.
  *
  * Sends require CONNECTED; disconnect/failure permits another connect with the saved
  * configuration. Admission/rejection and cancellation callbacks may be synchronous.
@@ -91,7 +100,22 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         lifecycle.close();
     }
 
-    private static final class TcpLifecycle extends Lifecycle<Socket> {
+    /** A TCP connection and, once its handshake has finished, the TLS session layered on it. */
+    private static final class TcpLink {
+        final Socket tcp = new Socket();
+        volatile SSLSocket tls;
+
+        Socket stream() {
+            SSLSocket layered = tls;
+            return layered == null ? tcp : layered;
+        }
+    }
+
+    private static final class TcpLifecycle extends Lifecycle<TcpLink> {
+        private static final long CLOSE_NOTIFY_MILLIS = 250;
+        private static final ThreadPoolExecutor TLS_CLOSER = new ThreadPoolExecutor(0, 1, 5, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<Runnable>(16), r -> { Thread t = new Thread(r, "comm-tls-closer"); t.setDaemon(true); return t; },
+                new ThreadPoolExecutor.AbortPolicy());
         private final SSLSocketFactory sslFactory;
 
         TcpLifecycle(ExecutorService executor, SSLSocketFactory sslFactory) {
@@ -109,35 +133,40 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             }
         }
 
-        @Override void open(Connection<Socket> connection) throws IOException {
-            boolean secure = connection.configuration.getSecurityMode()
-                    == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED;
-            Socket socket = secure ? sslFactory.createSocket() : new Socket();
-            if (!publish(connection, socket)) return;
+        @Override void open(Connection<TcpLink> connection) throws IOException {
+            TcpLink link = new TcpLink();
+            if (!publish(connection, link)) return;
             // Publication precedes DNS/connect/handshake so cancellation closes this socket.
             Deadline deadline = Deadline.afterMillis(connection.endpoint.getTimeoutMillis());
-            WriteWatchdog<Socket> watchdog = WriteWatchdog.arm(deadline.remainingMillis(), socket, () -> { connection.timedOut = true; dispose(socket); });
+            WriteWatchdog<TcpLink> watchdog = watch(connection, deadline.remainingMillis(), "connect");
             try {
                 InetSocketAddress address = new InetSocketAddress(Deadline.resolve(connection.endpoint.getHost(), deadline)[0], connection.endpoint.getPort());
-                socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
-                socket.connect(address, (int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
-                if (secure) {
-                    if (!(socket instanceof SSLSocket)) throw new SSLException("factory did not return a TLS socket");
-                    SSLSocket tls = (SSLSocket) socket;
-                    SSLParameters parameters = tls.getSSLParameters();
-                    parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                    String host = connection.endpoint.getHost();
-                    // Hexadecimal-only DNS labels (e.g. cafe) are still DNS names.
-                    boolean literal = host.indexOf(':') >= 0 || host.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+");
-                    if (!literal) parameters.setServerNames(java.util.Collections.<javax.net.ssl.SNIServerName>singletonList(
-                            new javax.net.ssl.SNIHostName(host)));
-                    tls.setSSLParameters(parameters);
-                    tls.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
-                    tls.startHandshake();
+                link.tcp.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+                link.tcp.connect(address, (int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+                if (connection.configuration.getSecurityMode()
+                        == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED) {
+                    link.tls = handshake(link.tcp, connection.endpoint, deadline);
                     connection.secure = true;
                 }
             } finally { watchdog.cancel(); }
-            socket.setSoTimeout(connection.endpoint.getTimeoutMillis());
+            link.stream().setSoTimeout(connection.endpoint.getTimeoutMillis());
+        }
+
+        private SSLSocket handshake(Socket tcp, Endpoint endpoint, Deadline deadline) throws IOException {
+            String host = endpoint.getHost();
+            Socket layered = sslFactory.createSocket(tcp, host, endpoint.getPort(), true);
+            if (!(layered instanceof SSLSocket)) throw new SSLException("factory did not return a TLS socket");
+            SSLSocket tls = (SSLSocket) layered;
+            SSLParameters parameters = tls.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            // Hexadecimal-only DNS labels (e.g. cafe) are still DNS names.
+            boolean literal = host.indexOf(':') >= 0 || host.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+");
+            if (!literal) parameters.setServerNames(java.util.Collections.<javax.net.ssl.SNIServerName>singletonList(
+                    new javax.net.ssl.SNIHostName(host)));
+            tls.setSSLParameters(parameters);
+            tls.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
+            tls.startHandshake();
+            return tls;
         }
 
         @Override byte[] encode(MessageEnvelope message, CommunicationConfiguration configuration) throws IOException {
@@ -154,17 +183,18 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             return wire;
         }
 
-        @Override void write(Connection<Socket> connection, byte[] bytes) throws IOException {
-            Socket socket = connection.socket;
-            WriteWatchdog<Socket> watchdog = WriteWatchdog.arm(connection.endpoint.getTimeoutMillis(), socket, () -> { connection.timedOut = true; dispose(socket); });
+        @Override void write(Connection<TcpLink> connection, byte[] bytes) throws IOException {
+            WriteWatchdog<TcpLink> watchdog = watch(connection, connection.endpoint.getTimeoutMillis(), "send");
             try {
-                socket.getOutputStream().write(bytes);
-                socket.getOutputStream().flush();
+                OutputStream output = connection.socket.stream().getOutputStream();
+                output.write(bytes);
+                output.flush();
             } finally { watchdog.cancel(); }
         }
 
-        @Override void read(Connection<Socket> connection) throws IOException {
-            InputStream input = connection.socket.getInputStream();
+        @Override void read(Connection<TcpLink> connection) throws IOException {
+            Socket socket = connection.socket.stream();
+            InputStream input = socket.getInputStream();
             int limit = connection.configuration.getMaxMessageBytes();
             if (connection.configuration.getWireMode() == CommunicationConfiguration.WireMode.LEGACY_TCP_NEWLINE) {
                 ByteArrayOutputStream line = new ByteArrayOutputStream(Math.min(limit, 256));
@@ -173,7 +203,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                     if (lineDeadline != null) {
                         int remaining = (int) Math.min(Integer.MAX_VALUE, lineDeadline.remainingMillis());
                         if (remaining <= 0) throw new SocketTimeoutException("line deadline exceeded");
-                        connection.socket.setSoTimeout(remaining);
+                        socket.setSoTimeout(remaining);
                     }
                     int value;
                     try {
@@ -198,7 +228,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                         deliver(connection, new MessageEnvelope(1, "legacy", "legacy", 0, 0, payload));
                         line.reset();
                         lineDeadline = null;
-                        connection.socket.setSoTimeout(connection.endpoint.getTimeoutMillis());
+                        socket.setSoTimeout(connection.endpoint.getTimeoutMillis());
                     } else {
                         // Reserve a wire byte for newline; count UTF-8 bytes, not chars.
                         if (line.size() >= limit - 1) throw new IOException("legacy line exceeds bound");
@@ -209,11 +239,11 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                 byte[] prefix = new byte[4];
                 while (active(connection)) {
                     Deadline[] frameDeadline = {null};
-                    if (!readFully(input, prefix, true, connection, frameDeadline, connection.endpoint.getTimeoutMillis())) return;
+                    if (!readFully(input, prefix, true, socket, frameDeadline, connection.endpoint.getTimeoutMillis())) return;
                     int size = ByteBuffer.wrap(prefix).getInt();
                     if (size < 1 || size > limit - 4) throw new IOException("invalid frame length");
                     byte[] frame = new byte[size];
-                    readFully(input, frame, false, connection, frameDeadline, connection.endpoint.getTimeoutMillis());
+                    readFully(input, frame, false, socket, frameDeadline, connection.endpoint.getTimeoutMillis());
                     // Prefix was already included in admission above. Preserve the
                     // total wire budget on the envelope so forwarding it does not
                     // deduct another prefix from its maximum encoded size.
@@ -222,13 +252,13 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             }
         }
 
-        private static boolean readFully(InputStream input, byte[] bytes, boolean idleAllowed, Connection<Socket> connection,
+        private static boolean readFully(InputStream input, byte[] bytes, boolean idleAllowed, Socket socket,
                                          Deadline[] deadline, int timeoutMillis) throws IOException {
             int offset = 0;
             while (offset < bytes.length) {
                 int remaining = deadline[0] == null ? timeoutMillis
                         : (int) Math.min(Integer.MAX_VALUE, deadline[0].remainingMillis());
-                connection.socket.setSoTimeout(remaining);
+                socket.setSoTimeout(remaining);
                 int count;
                 try {
                     count = input.read(bytes, offset, bytes.length - offset);
@@ -251,8 +281,23 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
         }
 
-        @Override void dispose(Socket socket) {
-            if (socket != null) try { socket.close(); } catch (IOException ignored) { }
+        @Override void abort(TcpLink link) {
+            try { link.tcp.close(); } catch (IOException ignored) { }
+        }
+
+        /**
+         * Closing the TLS socket writes close_notify. That waits for a write in progress, and Android
+         * rejects it on the main thread, so it is done elsewhere and cut short if the peer has stalled.
+         */
+        @Override void dispose(TcpLink link) {
+            SSLSocket tls = link.tls;
+            if (tls == null) { abort(link); return; }
+            try {
+                WriteWatchdog<TcpLink> watchdog = WriteWatchdog.arm(CLOSE_NOTIFY_MILLIS, link, () -> abort(link));
+                TLS_CLOSER.execute(() -> {
+                    try { tls.close(); } catch (IOException | RuntimeException ignored) { } finally { watchdog.cancel(); abort(link); }
+                });
+            } catch (IOException | RejectedExecutionException saturated) { abort(link); }
         }
     }
 
@@ -278,7 +323,19 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         abstract byte[] encode(MessageEnvelope message, CommunicationConfiguration configuration) throws IOException;
         abstract void write(Connection<S> connection, byte[] bytes) throws IOException;
         abstract void read(Connection<S> connection) throws IOException;
-        abstract void dispose(S socket);
+        /** Closes the socket at once, failing whatever is blocked on it. Must not block. */
+        abstract void abort(S socket);
+        /** Ends a connection that is no longer current. Must not block. */
+        void dispose(S socket) { abort(socket); }
+
+        /** Aborts the connection unless the operation cancels this in time. */
+        final WriteWatchdog<S> watch(Connection<S> connection, long timeoutMillis, String operation) throws IOException {
+            S socket = connection.socket;
+            return WriteWatchdog.arm(timeoutMillis, socket, () -> {
+                connection.expired = error(CommunicationError.Code.TIMEOUT, operation + " timed out", null);
+                abort(socket);
+            });
+        }
 
         final void configure(CommunicationConfiguration value) {
             Objects.requireNonNull(value, "configuration");
@@ -412,8 +469,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                     lock.notifyAll();
                 }
             } catch (IOException | RuntimeException failure) {
-                CommunicationError.Code code = connection.timedOut ? CommunicationError.Code.TIMEOUT
-                        : failure instanceof SSLException ? CommunicationError.Code.SECURITY
+                CommunicationError.Code code = failure instanceof SSLException ? CommunicationError.Code.SECURITY
                         : failure instanceof SocketTimeoutException ? CommunicationError.Code.TIMEOUT : CommunicationError.Code.IO;
                 fail(connection, State.FAILED, error(code, "connect failed", failure));
             }
@@ -434,7 +490,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
                 }
                 if (completed != null) completed.run();
             } catch (IOException | RuntimeException failure) {
-                fail(connection, State.FAILED, error(connection.timedOut ? CommunicationError.Code.TIMEOUT : CommunicationError.Code.IO, "send failed", failure));
+                fail(connection, State.FAILED, error(CommunicationError.Code.IO, "send failed", failure));
             }
         }
 
@@ -467,7 +523,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             synchronized (lock) {
                 if (current == connection) { connection.socket = socket; return true; }
             }
-            dispose(socket);
+            abort(socket);
             return false;
         }
 
@@ -482,6 +538,9 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         }
 
         private void fail(Connection<S> connection, State next, CommunicationError failure) {
+            // An expired deadline closes the socket under the reader and the writer alike. Whichever
+            // of them gets here first reports the deadline, not its own "socket closed".
+            if (connection.expired != null) { next = State.FAILED; failure = connection.expired; }
             List<Runnable> results;
             CommunicationError completionError = failure != null ? failure
                     : error(CommunicationError.Code.CANCELLED, "connection ended", null);
@@ -518,7 +577,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
 
         private void finishDetached(Connection<S> connection, List<Runnable> results, State next, CommunicationError failure) {
             if (connection == null) return;
-            dispose(connection.socket);
+            if (connection.socket != null) dispose(connection.socket);
             awaitAnnouncement(connection);
             for (Runnable result : results) result.run();
             if (failure != null && failure.getCode() != CommunicationError.Code.CLOSED
@@ -588,7 +647,7 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         final ArrayDeque<Send> queue = new ArrayDeque<>();
         volatile S socket;
         volatile boolean secure;
-        volatile boolean timedOut;
+        volatile CommunicationError expired;
         boolean ready;
         Thread announcing;
         Send writing;

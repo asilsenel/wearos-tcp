@@ -85,9 +85,8 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
         }
 
         @Override void write(SocketProtocolAdapter.Connection<DatagramSocket> connection, byte[] bytes) throws IOException {
-            DatagramSocket socket = connection.socket;
-            WriteWatchdog<DatagramSocket> watchdog = WriteWatchdog.arm(connection.endpoint.getTimeoutMillis(), socket, () -> { connection.timedOut = true; dispose(socket); });
-            try { socket.send(new DatagramPacket(bytes, bytes.length)); }
+            WriteWatchdog<DatagramSocket> watchdog = watch(connection, connection.endpoint.getTimeoutMillis(), "send");
+            try { connection.socket.send(new DatagramPacket(bytes, bytes.length)); }
             finally { watchdog.cancel(); }
         }
 
@@ -116,6 +115,6 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
             }
         }
 
-        @Override void dispose(DatagramSocket socket) { if (socket != null) socket.close(); }
+        @Override void abort(DatagramSocket socket) { socket.close(); }
     }
 }

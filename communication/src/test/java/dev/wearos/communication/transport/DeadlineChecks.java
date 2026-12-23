@@ -104,8 +104,9 @@ public final class DeadlineChecks {
                 peer.setReceiveBufferSize(1024);
                 Result sent = new Result();
                 adapter.send(new MessageEnvelope(1, "s", "blocked", 1, 0, new byte[18_000_000], 20_000_000), sent);
-                sent.awaitFailure();
-                check(events.error == CommunicationError.Code.TIMEOUT, "blocked write was not classified TIMEOUT");
+                sent.await(CommunicationError.Code.TIMEOUT);
+                await(() -> events.error != null, 2000, "blocked write was not reported");
+                check(events.error == CommunicationError.Code.TIMEOUT, "blocked write was reported as " + events.error);
             }
         } finally { adapter.close(); executor.shutdownNow(); }
     }
@@ -147,8 +148,9 @@ public final class DeadlineChecks {
             adapter.connect(new ProtocolAdapter.Endpoint("localhost", server.getLocalPort(), 120), events, connected);
             try (Socket held = server.accept()) {
                 check(held.isConnected(), "TLS peer was not accepted");
-                connected.awaitFailure();
-                check(events.error == CommunicationError.Code.TIMEOUT, "held TLS handshake was not TIMEOUT");
+                connected.await(CommunicationError.Code.TIMEOUT);
+                await(() -> events.error != null, 2000, "held TLS handshake was not reported");
+                check(events.error == CommunicationError.Code.TIMEOUT, "held TLS handshake was reported as " + events.error);
                 check(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 1000, "TLS deadline was not overall");
             }
         } finally { adapter.close(); executor.shutdownNow(); }
@@ -182,7 +184,8 @@ public final class DeadlineChecks {
         public void onComplete(CommunicationError error) { this.error = error; done.countDown(); }
         void await(CommunicationError.Code expected) throws Exception {
             check(done.await(2, TimeUnit.SECONDS), "completion did not arrive");
-            check((expected == null && error == null) || (error != null && error.getCode() == expected), "unexpected completion");
+            check((error == null ? null : error.getCode()) == expected, "expected " + expected + " but completed with "
+                    + (error == null ? "success" : error.getCode() + " " + error.getMessage()));
         }
         void awaitFailure() throws Exception {
             check(done.await(2, TimeUnit.SECONDS), "completion did not arrive");
