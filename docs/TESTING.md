@@ -33,7 +33,7 @@ Historical failures led to implementation and harness corrections; they are not 
 | IntelligenceChecks | RTT/jitter/loss/goodput, confidence/staleness, clock wrap, constrained scoring, dwell/hysteresis/security |
 | AdapterLifecycleChecks | TCP/UDP FIFO and byte bounds, cancellation, executor rejection, stale-send rejection, idle/partial frames, malformed UDP, legacy bytes, reader cleanup |
 | TlsChecks | Trusted localhost handshake and payload; wrong hostname and untrusted certificate rejected; a stalled peer cannot outlast the write deadline or block close |
-| DeadlineChecks | One total deadline each for slowly arriving frames, name lookup, blocked writes and a held TLS handshake |
+| DeadlineChecks | One total deadline each for slowly arriving frames, name lookup, blocked writes and a held TLS handshake; an unanswered lookup does not hold up other connections |
 | LatencyChecks | `TCP_NODELAY` on every TCP connection; echo round trips free of the delayed-acknowledgement penalty |
 | TransportChecks | Codec round-trip/malformed input and UDP capabilities |
 | PeerChecks | Session controls, peer bounds, close/rejection lifecycle |
