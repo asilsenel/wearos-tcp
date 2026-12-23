@@ -141,6 +141,9 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
             WriteWatchdog<TcpLink> watchdog = watch(connection, deadline.remainingMillis(), "connect");
             try {
                 InetSocketAddress address = new InetSocketAddress(Deadline.resolve(connection.endpoint.getHost(), deadline)[0], connection.endpoint.getPort());
+                // Every write is a complete frame. Holding it back to coalesce it with a later one
+                // (Nagle) only adds the peer's delayed ACK, about 40 ms, to latency and measured RTT.
+                link.tcp.setTcpNoDelay(true);
                 link.tcp.setSoTimeout((int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
                 link.tcp.connect(address, (int) Math.min(Integer.MAX_VALUE, deadline.remainingMillis()));
                 if (connection.configuration.getSecurityMode()

@@ -48,6 +48,7 @@ public final class LoopbackPeer implements AutoCloseable {
                 socket = tcp.accept();
                 if (!clientSlots.tryAcquire()) { closeQuietly(socket); continue; }
                 socket.setSoTimeout(IDLE_TIMEOUT_MILLIS);
+                socket.setTcpNoDelay(true);
                 sockets.add(socket);
                 final Socket accepted = socket;
                 try { workers.execute(() -> serveTcp(accepted)); }
@@ -58,7 +59,7 @@ public final class LoopbackPeer implements AutoCloseable {
     private void serveTcp(Socket socket) {
         try {
             DataInputStream in = new DataInputStream(socket.getInputStream());
-            DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
             while (!closed) {
                 int length = in.readInt();
                 if (length < 1 || length > MAX_TCP_BODY_BYTES) throw new IOException("TCP total frame exceeds 1200 bytes");
