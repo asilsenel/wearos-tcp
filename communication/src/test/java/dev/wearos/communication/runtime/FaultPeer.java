@@ -69,6 +69,7 @@ final class FaultPeer implements AutoCloseable {
     }
     private void serveTcp(Socket socket) {
         try (Socket s = socket) {
+            s.setTcpNoDelay(true);
             DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
             OutputStream out = new BufferedOutputStream(s.getOutputStream());
             while (running.get()) {
