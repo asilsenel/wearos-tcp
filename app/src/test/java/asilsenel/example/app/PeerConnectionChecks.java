@@ -145,7 +145,9 @@ public final class PeerConnectionChecks {
             await(() -> app.connected && app.status.startsWith("Adaptive active"), () -> "adaptive mode did not become active: " + app.statuses);
             AtomicInteger sent = new AtomicInteger();
             app.send("10.0.0.5 is OK", sent::incrementAndGet);
-            check("10.0.0.5 is OK".equals(app.messages.poll(3, TimeUnit.SECONDS)) && sent.get() == 1, "adaptive echo was missing");
+            String echo = app.messages.poll(3, TimeUnit.SECONDS);
+            check("10.0.0.5 is OK".equals(echo), "adaptive echo was " + echo + "; saw " + app.statuses);
+            await(() -> sent.get() == 1, () -> "a delivered message was not reported as sent"); // The echo can overtake it.
         }
     }
 

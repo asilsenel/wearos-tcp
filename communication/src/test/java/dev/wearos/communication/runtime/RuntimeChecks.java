@@ -10,6 +10,12 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 public final class RuntimeChecks {
+    /**
+     * For scenarios that require TCP to win at the start. The first session of a cold JVM on a busy
+     * machine can take longer than FaultPeer's default, and the runtime then rightly settles on UDP.
+     */
+    private static final int COLD_START_MILLIS = 3000;
+
     public static void main(String[] args) throws Exception {
         FaultPeer peer = new FaultPeer();
         ExecutorService io = Executors.newFixedThreadPool(4);
@@ -23,8 +29,8 @@ public final class RuntimeChecks {
             CommunicationConfiguration udp = new CommunicationConfiguration(CommunicationConfiguration.WireMode.UDP_ENVELOPE,
                     CommunicationConfiguration.SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST, CommunicationConfiguration.Delivery.BEST_EFFORT, 512, 32, 5000);
             List<AdaptiveRuntime.Candidate> candidates = Arrays.asList(
-                    new AdaptiveRuntime.Candidate("tcp", peer.tcpEndpoint(), tcp),
-                    new AdaptiveRuntime.Candidate("udp", peer.udpEndpoint(), udp));
+                    new AdaptiveRuntime.Candidate("tcp", peer.tcpEndpoint(COLD_START_MILLIS), tcp),
+                    new AdaptiveRuntime.Candidate("udp", peer.udpEndpoint(COLD_START_MILLIS), udp));
             AdaptiveRuntime.Listener listener = new AdaptiveRuntime.Listener() {
                 public void onStatus(AdaptiveRuntime.Status s) {
                     statuses.add(s);
@@ -176,7 +182,8 @@ public final class RuntimeChecks {
             List<String> messages = new CopyOnWriteArrayList<String>();
             r = new AdaptiveRuntime(c -> c.getWireMode() == CommunicationConfiguration.WireMode.UDP_ENVELOPE
                     ? new UdpProtocolAdapter(io) : new SocketProtocolAdapter(io), System::nanoTime,
-                    Arrays.asList(new AdaptiveRuntime.Candidate("tcp", peer.tcpEndpoint(), tcp), new AdaptiveRuntime.Candidate("udp", peer.udpEndpoint(), udp)),
+                    Arrays.asList(new AdaptiveRuntime.Candidate("tcp", peer.tcpEndpoint(COLD_START_MILLIS), tcp),
+                            new AdaptiveRuntime.Candidate("udp", peer.udpEndpoint(COLD_START_MILLIS), udp)),
                     new CommunicationPolicy(false, true, true, CommunicationConfiguration.Delivery.BEST_EFFORT),
                     new AdaptiveRuntime.Listener() {
                         public void onStatus(AdaptiveRuntime.Status s) { statuses.add(s); }

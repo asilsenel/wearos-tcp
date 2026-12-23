@@ -45,8 +45,10 @@ final class FaultPeer implements AutoCloseable {
     }
     int tcpPort() { return tcp.getLocalPort(); }
     int udpPort() { return udp.getLocalPort(); }
-    ProtocolAdapter.Endpoint tcpEndpoint() { return new ProtocolAdapter.Endpoint("127.0.0.1", tcpPort(), 250); }
-    ProtocolAdapter.Endpoint udpEndpoint() { return new ProtocolAdapter.Endpoint("127.0.0.1", udpPort(), 250); }
+    ProtocolAdapter.Endpoint tcpEndpoint() { return tcpEndpoint(250); }
+    ProtocolAdapter.Endpoint udpEndpoint() { return udpEndpoint(250); }
+    ProtocolAdapter.Endpoint tcpEndpoint(int timeoutMillis) { return new ProtocolAdapter.Endpoint("127.0.0.1", tcpPort(), timeoutMillis); }
+    ProtocolAdapter.Endpoint udpEndpoint(int timeoutMillis) { return new ProtocolAdapter.Endpoint("127.0.0.1", udpPort(), timeoutMillis); }
     void delay(long millis) { delayMillis = millis; }
     void udpDelay(long millis) { udpDelayMillis = millis; }
     void drop(boolean value) { drop = value; }
