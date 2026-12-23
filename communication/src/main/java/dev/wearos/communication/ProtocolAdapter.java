@@ -22,7 +22,12 @@ public interface ProtocolAdapter extends AutoCloseable {
     ProtocolCapabilities capabilities();
     @Override void close();
 
-    /** Timeout bounds socket connect/handshake and idle reads, not platform DNS or blocking writes. */
+    /**
+     * Adapter operation budget in milliseconds: bounded resolver wait, overall TCP/TLS
+     * setup, total started frame/line reads, and socket-closing write watchdogs.
+     * An idle healthy connection may remain open. Native DNS itself may ignore interruption;
+     * resolver worker/queue counts are globally bounded. These are not hard-real-time deadlines.
+     */
     final class Endpoint {
         private final String host; private final int port; private final int timeoutMillis;
         public Endpoint(String host,int port,int timeoutMillis){
