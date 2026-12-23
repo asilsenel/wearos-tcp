@@ -168,9 +168,11 @@ public final class AdaptiveRuntime implements AutoCloseable {
         if (payload == null || payload.length > maxPayload) { complete(completion, error(CommunicationError.Code.RESOURCE_LIMIT, "payload exceeds runtime candidate bound", null)); return; }
         byte[] copy = payload.clone();
         if (!submit(() -> {
-            if (closing.get() || active == null || !active.ready || active.manager.state() != SessionManager.State.ACTIVE) {
+            if (closing.get() || active == null || !active.ready) {
                 complete(completion, error(CommunicationError.Code.CLOSED, "no active runtime route", null)); return;
             }
+            // During a handover the session still sends on the validated source. If the target
+            // commits before that write finishes, it completes as CANCELLED and is not replayed.
             active.manager.send(copy, completion);
         })) complete(completion, error(closing.get() ? CommunicationError.Code.CLOSED : CommunicationError.Code.RESOURCE_LIMIT, "runtime unavailable or queue full", null));
     }
