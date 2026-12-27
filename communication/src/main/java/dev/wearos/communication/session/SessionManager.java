@@ -9,7 +9,6 @@ import dev.wearos.communication.ProtocolAdapter;
 import dev.wearos.communication.ProtocolCapabilities;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -42,11 +41,10 @@ public final class SessionManager implements AutoCloseable {
     private final ScheduledExecutorService scheduler;
     private final Executor callbacks;
     private final Listener listener;
-    private final int maxSeen;
+    private final ReceiveWindow received;
     private final String sessionId = UUID.randomUUID().toString();
     private final ArrayDeque<Runnable> effects = new ArrayDeque<Runnable>();
     private final Set<PendingSend> pending = new LinkedHashSet<PendingSend>();
-    private final Set<String> seen = new HashSet<String>();
     private boolean pumping;
     private State state = State.NEW;
     private CommunicationPolicy policy;
@@ -55,7 +53,6 @@ public final class SessionManager implements AutoCloseable {
     private String peerId;
     private long generation;
     private long nextSequence;
-    private long highestSequence = -1;
     private long outstandingBytes;
 
     /** Route identity survives establishment and all subsequent migration attempts. */
@@ -133,7 +130,7 @@ public final class SessionManager implements AutoCloseable {
         this.scheduler = scheduler;
         this.callbacks = callbacks;
         this.listener = listener;
-        this.maxSeen = maxSeenMessages;
+        this.received = new ReceiveWindow(maxSeenMessages);
     }
 
     public SessionManager(final LegacyAdapterFactory factory, MonotonicClock clock,
@@ -306,7 +303,7 @@ public final class SessionManager implements AutoCloseable {
         final long lastReceived;
         synchronized (gate) {
             if (!currentLocked(txn) || txn.exchange != exchange) return;
-            lastReceived = highestSequence;
+            lastReceived = received.highestSequence();
         }
         try {
             MessageEnvelope request = SessionWire.request(exchange.operation, sessionId, exchange.nonce,
@@ -449,10 +446,7 @@ public final class SessionManager implements AutoCloseable {
                 if (SessionWire.isControl(message)) {
                     if (transaction != null && transaction.route == route) controlReceivedLocked(transaction, message);
                 } else if (routableLocked(route) && sessionId.equals(message.getSessionId())
-                        && !seen.contains(message.getMessageId()) && message.getSequence() > highestSequence) {
-                    if (seen.size() >= maxSeen) seen.clear();
-                    seen.add(message.getMessageId());
-                    highestSequence = message.getSequence();
+                        && received.accept(message)) {
                     callbackLocked(new Runnable() {
                         public void run() {
                             synchronized (gate) { if (!routableLocked(route)) return; }

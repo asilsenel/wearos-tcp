@@ -57,6 +57,10 @@ public final class RuntimeChecks {
             final AdaptiveRuntime checkedRuntime = runtime;
             checkedRuntime.start();
             await(() -> activeWithProbes(checkedRuntime, "tcp"), 5000, "stable TCP start and probes");
+            check(Double.isNaN(runtime.status().quality.getGoodputBytesPerSecond()), "probes counted as payload");
+            sendAndAwait(runtime, "payload-one", messages);
+            sendAndAwait(runtime, "payload-two", messages);
+            await(() -> checkedRuntime.status().quality.getGoodputBytesPerSecond() > 0, 2000, "application goodput");
             long handovers = runtime.status().handovers;
             Thread.sleep(350);
             check(runtime.status().handovers == handovers && "tcp".equals(runtime.status().activeId), "stable route did not switch");

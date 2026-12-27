@@ -33,5 +33,21 @@
         <item>Lab UDP (unencrypted; lab consent)</item>
         <item>Continuous adaptive TCP ↔ UDP (unencrypted; lab consent)</item>
         <item>Secure adaptive TCP (TLS, ordered; two endpoints)</item>
+        <item>Secure WebSocket (WSS)</item>
+        <item>Paired UDP (DTLS)</item>
     </string-array>
+    <string name="pair_device">Pair via TLS</string>
+    <string name="pair_code">Confirm %1$s on the receiver</string>
+    <string name="forget_device">Forget paired device</string>
+    <string name="pair_failed">Pairing unavailable. Check the address or pair again.</string>
+    <string name="pair_forgotten">Saved pairing removed</string>
+    <string name="pair_storage_failed">Could not access secure pairing storage</string>
+    <string name="pair_loading">Loading device pairing…</string>
+    <string name="certificate_due">Renew soon · %1$s · expires %2$s</string>
+    <string name="certificate_valid">%1$s · expires %2$s</string>
+    <string name="no_message">No message yet</string>
+    <string name="incoming_message">Received · %1$s</string>
+    <string name="default_port" translatable="false">5555</string>
+    <string name="sensor_sending">Sensor samples ≤10 Hz · delivery not guaranteed</string>
+    <string name="sensor_offline">Sensor samples ≤10 Hz · not connected</string>
 </resources>

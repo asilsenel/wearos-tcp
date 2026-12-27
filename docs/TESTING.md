@@ -2,6 +2,27 @@
 
 Baseline commit: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`. Baseline source references below refer to that commit. Executable suites live under `communication/src/test/java` and `app/src/test/java`; both the standalone runners and Gradle `check` discover all `*Checks.java` classes explicitly. Gradle's default `test` task alone does not execute these main-method suites.
 
+## Secure transport integration on top of b2fae21
+
+JDK 17 standalone contract checks, all 20 communication suites and both portable app
+suites passed. Gradle `assembleDebug lintDebug`, `check` and `:communication:runtimeSoak`
+also passed locally. No Android instrumentation or on-watch power results were obtained.
+Standalone checks fetch and verify three pinned Bouncy Castle artifacts on first use.
+
+- `WssChecks` uses a temporary localhost TLS receiver. It checks CMW1 negotiation,
+  interleaved ping and fragments, one stream write per 1 KiB frame, a total read deadline,
+  staged certificate rotation, pin mismatch before HTTP, expiry and local revocation.
+- `DtlsChecks` tests successful encrypted session echo, wrong identity and revocation.
+  `PeerConnectionChecks` covers TLS enrollment approval and denial and a DTLS session
+  with the resulting credential. AndroidKeyStore and the actual views need device tests.
+- `RuntimeChecks` verifies probe traffic leaves application goodput unknown and that two
+  application responses populate it. `IntelligenceChecks` verifies the separate probe view.
+- Loopback soak delivered 1,000 TCP echoes across 20 cycles with no duplicates, no loss
+  and no remaining runtime threads. This does not measure WSS or DTLS throughput.
+- Android lint reported 0 errors and 19 warnings. Four TrustAllX509TrustManager warnings
+  point to the bctls jar. No checks were suppressed. The app does not register BC JSSE
+  or replace platform trust. Review dependency warnings before a production release.
+
 ## Mission I integration verification (2026-11-30, historical)
 
 The orchestrator ran these targeted Gradle tasks successfully against the integrated source:

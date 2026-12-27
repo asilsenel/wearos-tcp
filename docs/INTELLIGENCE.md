@@ -3,7 +3,12 @@
 Mission II integration: [AdaptiveRuntime](RUNTIME.md) now supplies fresh measurements
 from a live active session and at most one validated measurement session. The selector
 remains a recommender; SessionManager still validates the actual migration transaction.
-Probe echo goodput is not a capacity benchmark and no synthetic quality scores are used.
+The runtime records nonempty application payload bytes on the active receive path after
+session and duplicate checks. It excludes probe echoes, controls, attempted sends and wire
+overhead. The UI displays RX bytes/s after two observations. A standby has no equivalent
+application workload. Both candidates therefore use `probeEstimate()` during live ranking,
+excluding application delivery from the score, observation age and confidence. The general
+selector still accepts goodput when callers supply comparable samples.
 
 `communication/intelligence` is dependency-free Java 8. The estimator is per route; create one instance for each prepared transport. Both classes use an injected `MonotonicClock` and synchronized methods so Android/session callbacks may report observations safely. Call these methods off latency-sensitive UI paths when performing any surrounding I/O.
 

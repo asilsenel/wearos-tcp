@@ -65,6 +65,7 @@ public final class IntelligenceChecks {
         near(estimate.getRttP50Millis(), 30); near(estimate.getRttP95Millis(), 50); near(estimate.getRttP99Millis(), 50);
         e.deliveredBytes(100); clock.advance(SECOND); e.deliveredBytes(100);
         near(e.estimate().getSnapshot().getGoodputBytesPerSecond(), 100);
+        nan(e.probeEstimate().getSnapshot().getGoodputBytesPerSecond());
         clock.advance(11 * SECOND);
         QualityEstimator.Estimate stale = e.estimate();
         nan(stale.getSnapshot().getRttMillis()); nan(stale.getSnapshot().getLossFraction());

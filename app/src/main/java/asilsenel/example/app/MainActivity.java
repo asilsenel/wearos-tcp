@@ -39,6 +39,9 @@ public final class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback networkCallback;
     private RelativeLayout root;
     private TextView messageView;
+    private TextView sessionStatus;
+    private TextView certificateStatus;
+    private PairingController pairing;
     private TextView sensorStatus;
     private TextView connectivityStatus;
     private Button connectButton;
@@ -55,6 +58,12 @@ public final class MainActivity extends Activity {
     private final PeerConnection connection = new PeerConnection(mainHandler::post, new PeerConnection.Listener() {
         @Override public void onStatus(String text, boolean connected) { showStatus(text, connected); }
         @Override public void onMessage(String text) { showIncoming(text); }
+        @Override public void onCertificate(String host, long expiry, boolean due) {
+            String date = android.text.format.DateFormat.getDateFormat(MainActivity.this).format(new java.util.Date(expiry));
+            certificateStatus.setText(getString(due ? R.string.certificate_due : R.string.certificate_valid, host, date));
+            certificateStatus.setVisibility(View.VISIBLE);
+        }
+        @Override public void onPaired() { pairing.validated(); }
     });
 
     @Override protected void onCreate(Bundle state) {
@@ -62,9 +71,20 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         root = findViewById(R.id.mainLayout);
         messageView = findViewById(R.id.textView);
+        sessionStatus = findViewById(R.id.sessionStatus);
+        certificateStatus = findViewById(R.id.certificateStatus);
         sensorStatus = findViewById(R.id.sensorStatus);
         connectivityStatus = findViewById(R.id.connectivityStatus);
         connectButton = findViewById(R.id.button_ip);
+        pairing = new PairingController(this, connection, this::showStatus);
+        findViewById(R.id.pairDevice).setOnClickListener(v -> {
+            disconnect(getString(R.string.disconnected));
+            connectSelectedMode(true);
+        });
+        findViewById(R.id.forgetDevice).setOnClickListener(v -> {
+            disconnect(getString(R.string.disconnected));
+            pairing.forget();
+        });
         sensorButton = findViewById(R.id.sensorButton);
         endpointInput = findViewById(R.id.editTextIp);
         endpointPortInput = findViewById(R.id.editTextPort);
@@ -79,7 +99,7 @@ public final class MainActivity extends Activity {
         });
         connectButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
-                if (connection.mode() != null) disconnect("Disconnected"); else connectSelectedMode();
+                if (connection.mode() != null) disconnect("Disconnected"); else connectSelectedMode(false);
             }
         });
         findViewById(R.id.button).setOnClickListener(new View.OnClickListener() {
@@ -96,6 +116,7 @@ public final class MainActivity extends Activity {
         });
         modeSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                pairing.setVisible(modeAt(position) == CommunicationMode.PAIRED_DTLS);
                 boolean secureAdaptive = modeAt(position) == CommunicationMode.ADAPTIVE_SECURE_TCP;
                 secondEndpointInput.setVisibility(secureAdaptive ? View.VISIBLE : View.GONE);
                 secondEndpointPortInput.setVisibility(secureAdaptive ? View.VISIBLE : View.GONE);
@@ -103,7 +124,7 @@ public final class MainActivity extends Activity {
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
-        messageView.setText(R.string.disconnected);
+        sessionStatus.setText(R.string.disconnected);
     }
 
     @Override protected void onStart() {
@@ -144,6 +165,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         foreground = false;
+        pairing.cancel();
         stopSensor();
         if (connection.mode() != null) disconnect("Paused; foreground streaming stopped");
         pausePlayer(incomingPlayer);
@@ -170,7 +192,7 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void connectSelectedMode() {
+    private void connectSelectedMode(boolean enroll) {
         CommunicationMode mode = modeAt(modeSpinner.getSelectedItemPosition());
         if (mode.requiresLabConsent() && !labConsent.isChecked()) {
             showStatus("Enable explicit lab consent before using this mode", false);
@@ -188,12 +210,19 @@ public final class MainActivity extends Activity {
             showStatus("Secure adaptive mode requires two host/port endpoints", false);
             return;
         }
+        messageView.setText(R.string.no_message);
+        if (mode == CommunicationMode.PAIRED_DTLS) {
+            pairing.connect(host, endpointPort, enroll);
+            return;
+        }
         connectButton.setText(R.string.disconnect);
         connection.connect(mode, host, endpointPort, secondEndpointInput.getText().toString().trim(),
                 mode == CommunicationMode.ADAPTIVE_SECURE_TCP ? secondPort : endpointPort);
     }
 
     private void disconnect(String status) {
+        pairing.cancel();
+        certificateStatus.setVisibility(View.GONE);
         connection.disconnect();
         connectButton.setText(R.string.set);
         showStatus(status, false);
@@ -218,7 +247,7 @@ public final class MainActivity extends Activity {
                     + "," + values[0] + "," + values[1] + "," + values[2] + "," + latest.getUnit();
             boolean connected = connection.isConnected();
             if (connected) connection.send(payload, () -> { });
-            sensorStatus.setText("Sensor samples ≤10 Hz" + (connected ? " · delivery not guaranteed" : " · not connected"));
+            sensorStatus.setText(connected ? R.string.sensor_sending : R.string.sensor_offline);
         } })) samplePosted.set(false);
     }
 
@@ -250,13 +279,13 @@ public final class MainActivity extends Activity {
     }
 
     private void showStatus(String text, boolean connected) {
-        messageView.setText(text);
-        messageView.setTextColor(Color.WHITE);
+        sessionStatus.setText(text);
+        if (!connected) certificateStatus.setVisibility(View.GONE);
         root.setBackgroundColor(connected ? Color.rgb(0, 122, 0) : Color.rgb(139, 0, 0));
     }
 
     private void showIncoming(String text) {
-        messageView.setText(text);
+        messageView.setText(getString(R.string.incoming_message, text));
         messageView.setTextColor(Color.WHITE);
         play(incomingPlayer);
     }

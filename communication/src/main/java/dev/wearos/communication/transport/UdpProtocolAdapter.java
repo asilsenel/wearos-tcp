@@ -63,7 +63,7 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
         lifecycle.close();
     }
 
-    private static final class UdpLifecycle extends SocketProtocolAdapter.Lifecycle<DatagramSocket> {
+    private static final class UdpLifecycle extends AdapterLifecycle<DatagramSocket> {
         UdpLifecycle(ExecutorService executor) { super(executor, "comm-udp-reader"); }
 
         @Override void validate(CommunicationConfiguration configuration) {
@@ -72,7 +72,7 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
             }
         }
 
-        @Override void open(SocketProtocolAdapter.Connection<DatagramSocket> connection) throws IOException {
+        @Override void open(Connection<DatagramSocket> connection) throws IOException {
             DatagramSocket socket = new DatagramSocket(null);
             if (!publish(connection, socket)) return;
             Deadline deadline = Deadline.afterMillis(connection.endpoint.getTimeoutMillis());
@@ -84,13 +84,13 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
             return WireCodec.encode(message, configuration.getMaxMessageBytes());
         }
 
-        @Override void write(SocketProtocolAdapter.Connection<DatagramSocket> connection, byte[] bytes) throws IOException {
+        @Override void write(Connection<DatagramSocket> connection, byte[] bytes) throws IOException {
             WriteWatchdog<DatagramSocket> watchdog = watch(connection, connection.endpoint.getTimeoutMillis(), "send");
             try { connection.socket.send(new DatagramPacket(bytes, bytes.length)); }
             finally { watchdog.cancel(); }
         }
 
-        @Override void read(SocketProtocolAdapter.Connection<DatagramSocket> connection) throws IOException {
+        @Override void read(Connection<DatagramSocket> connection) throws IOException {
             // Extra byte distinguishes an allowed 1200-byte packet from a truncated oversize packet.
             byte[] buffer = new byte[CommunicationConfiguration.MAX_UDP_DATAGRAM_BYTES + 1];
             while (active(connection)) {
@@ -103,14 +103,14 @@ public final class UdpProtocolAdapter implements ProtocolAdapter {
                 if (!packet.getAddress().equals(connection.socket.getInetAddress())
                         || packet.getPort() != connection.socket.getPort()) continue;
                 if (packet.getLength() > connection.configuration.getMaxMessageBytes()) {
-                    report(connection, SocketProtocolAdapter.error(CommunicationError.Code.PROTOCOL, "oversized UDP datagram", null));
+                    report(connection, error(CommunicationError.Code.PROTOCOL, "oversized UDP datagram", null));
                     continue;
                 }
                 byte[] frame = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
                 try {
                     deliver(connection, WireCodec.decode(frame, connection.configuration.getMaxMessageBytes()));
                 } catch (IOException | IllegalArgumentException malformed) {
-                    report(connection, SocketProtocolAdapter.error(CommunicationError.Code.PROTOCOL, "malformed UDP datagram", malformed));
+                    report(connection, error(CommunicationError.Code.PROTOCOL, "malformed UDP datagram", malformed));
                 }
             }
         }

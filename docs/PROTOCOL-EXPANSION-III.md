@@ -19,7 +19,7 @@ All candidates require real peer support. None implies physical-device reliabili
 
 The WSS increment preserves `ProtocolAdapter`, `MessageEnvelope`, `SessionManager`, estimator, selector and `AdaptiveRuntime` contracts. A versioned WebSocket configuration must require authenticated encryption. Existing TCP adapters must reject this new mode instead of silently interpreting it as TCP framing. No plaintext WebSocket fallback is permitted. One binary WebSocket message contains one bounded CMW1 frame; WebSocket is an application framing layer over TLS/TCP, not a new radio or independent datagram transport.
 
-Acceptance requires a real local TLS upgrade, server certificate/hostname validation, bounded HTTP/frame parsing, masked client frames, invalid-frame rejection, application session negotiation/echo, cleanup and regression checks. Test credentials are ephemeral and not deployment provisioning. The Android UI increment exposes two TLS candidates; a WebSocket UI is outside this increment. Actual implementation limits and executed results are recorded in DELIVERY-III.md after verification.
+Acceptance requires a real local TLS upgrade, server certificate/hostname validation, bounded HTTP/frame parsing, masked client frames, invalid-frame rejection, application session negotiation/echo, cleanup and regression checks. Test credentials are ephemeral and not deployment provisioning. The later [secure transport update](SECURE-TRANSPORTS.md) also exposes WSS and paired DTLS in the Android UI.
 
 ## Primary references checked in this mission
 
