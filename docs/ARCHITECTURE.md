@@ -2,7 +2,7 @@
 
 ## ADR 001 — Preserve Java and isolate a portable communication core
 
-The baseline is a Java Activity and view-coupled TCP client, with no existing sensor pipeline or receiver. Preserve Java and Android Views. A dependency-free Java library allows real loopback tests on the available JDK without requiring an emulator. Android owns widgets, sensor registration and lifecycle. The core owns framing, sockets, measurements, eligibility, selection and logical session transitions.
+The baseline is a Java Activity and view-coupled TCP client, with no existing sensor pipeline or receiver. Preserve Java and Android Views. A portable Java library allows real loopback tests on the available JDK without requiring an emulator. Android owns widgets, sensor registration and lifecycle. The core owns framing, sockets, measurements, eligibility, selection and logical session transitions.
 
 Alternatives: a Kotlin/Compose rewrite would expand migration scope without evidence; native Rust/Go bindings would add packaging and concurrency boundaries. Both are deferred. The module boundary is reversible and permits future adapters.
 
@@ -47,5 +47,15 @@ The secure two-route Android mode composes the existing AdaptiveRuntime with two
 SocketProtocolAdapter candidates. The selected WSS increment adds an adapter and framing
 codec to the same Java8 module; it does not replace the estimator, selector, session manager
 or runtime. External EVREN workers are development tools only and introduce no runtime
-provider dependency. See PROTOCOL-EXPANSION-III.md for selection evidence and DELIVERY-III.md
+provider dependency. See PROTOCOL-EXPANSION-III.md for selection evidence and [secure transports](SECURE-TRANSPORTS.md)
 for executed quality gates and remaining deployment limitations.
+
+## ADR 006 — Shared transport ownership and separate pairing
+
+`AdapterLifecycle` serializes socket ownership, queue admission, cancellation and callbacks.
+TCP and WSS share `TlsConnection`, the raw socket abort path and certificate checks.
+`WebSocketUpgrade` and `WebSocketWire` own HTTP negotiation and binary framing.
+`ReceiveWindow` evicts the oldest ID when full and retains sequence state across handovers.
+`PairingController` cancels pending enrollment when the activity pauses. The vault owns
+Android-specific storage. The portable core uses Bouncy Castle only for DTLS and keeps
+platform JSSE for TLS. See [secure transports](SECURE-TRANSPORTS.md).

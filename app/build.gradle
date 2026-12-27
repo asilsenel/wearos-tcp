@@ -3,6 +3,7 @@ plugins {
 }
 
 android {
+    packaging.resources.merges += ["META-INF/LICENSE.md", "META-INF/NOTICE.md"]
     namespace = 'asilsenel.example.app'
     compileSdk = 36
 

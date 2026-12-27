@@ -32,10 +32,28 @@
                     android:layout_height="wrap_content"
                     android:gravity="center"
                     android:minHeight="48dp"
-                    android:text=""
+                    android:text="@string/no_message"
                     android:textAlignment="center"
                     android:textColor="#ffffff"
                     android:textSize="18sp" />
+
+                <TextView
+                    android:id="@+id/sessionStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/disconnected"
+                    android:textColor="#ffffff"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/certificateStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textColor="#ffffff"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/connectivityStatus"
@@ -71,14 +89,16 @@
 
                 <EditText
                     android:id="@+id/editTextPort"
+                    android:importantForAutofill="no"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/enter_port"
                     android:inputType="number"
-                    android:text="5555" />
+                    android:text="@string/default_port" />
 
                 <EditText
                     android:id="@+id/editTextSecondIp"
+                    android:importantForAutofill="no"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/enter_second_endpoint"
@@ -87,10 +107,25 @@
 
                 <EditText
                     android:id="@+id/editTextSecondPort"
+                    android:importantForAutofill="no"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/enter_second_port"
                     android:inputType="number" />
+
+                <Button
+                    android:id="@+id/pairDevice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pair_device"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/forgetDevice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/forget_device"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

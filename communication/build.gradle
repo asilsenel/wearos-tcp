@@ -30,3 +30,7 @@ tasks.register('runtimeSoak', JavaExec) {
     mainClass.set('dev.wearos.communication.runtime.RuntimeSoak')
     enableAssertions = true
 }
+
+dependencies {
+    implementation 'org.bouncycastle:bctls-jdk18on:1.87'
+}

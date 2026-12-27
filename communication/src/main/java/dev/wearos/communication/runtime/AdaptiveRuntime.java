@@ -297,15 +297,18 @@ public final class AdaptiveRuntime implements AutoCloseable {
         String value = new String(payload, StandardCharsets.UTF_8);
         if (value.startsWith(probePrefix)) {
             if (value.equals(route.probe) && route.quality.echo(value)) {
-                route.probe = null; route.misses = 0; route.quality.deliveredBytes(payload.length);
+                route.probe = null; route.misses = 0;
             }
             return;
         }
-        if (route == active) try { listener.onMessage(message); } catch (RuntimeException ignored) { }
+        if (route != active) return;
+        // SessionManager already rejected controls, stale routes and duplicates.
+        if (payload.length > 0) route.quality.deliveredBytes(payload.length);
+        try { listener.onMessage(message); } catch (RuntimeException ignored) { }
     }
     private AdaptiveSelector.Candidate measured(Route r) {
         return new AdaptiveSelector.Candidate(r.candidate.id, r.candidate.configuration, r.adapter.capabilities(),
-                r.ready && r.manager.state() == SessionManager.State.ACTIVE, networkAvailable, r.quality.estimate().getSnapshot());
+                r.ready && r.manager.state() == SessionManager.State.ACTIVE, networkAvailable, r.quality.probeEstimate().getSnapshot());
     }
     private void evaluate() {
         if (active == null || !active.ready || transitioning) return;

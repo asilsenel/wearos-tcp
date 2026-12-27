@@ -2,9 +2,9 @@
 
 ## Transport scope
 
-Versioned TCP supports platform/JDK TLS with certificate-chain and endpoint-name verification. This authenticates the server, not automatically the client. The core does not provision certificates, perform pairing, implement authorization, or persist keys. Mutual TLS requires an appropriately configured socket factory and compatible peer; it is not an implemented device identity service.
+Versioned TCP supports platform/JDK TLS with certificate-chain and endpoint-name verification. This authenticates the server, not automatically the client. The separate [DTLS enrollment flow](SECURE-TRANSPORTS.md) pairs one device after explicit operator approval. TCP and WSS do not acquire that identity. Mutual TLS requires an appropriately configured socket factory and compatible peer; it is not an implemented device identity service.
 
-Legacy newline TCP and versioned UDP are explicitly insecure LAN/test configurations. UDP has no DTLS implementation. A shared peer identifier in the cleartext session handshake is a consistency check, not cryptographic authentication. Do not send sensitive sensor data over these modes outside a trusted, authorized test environment. Session IDs and duplicate filters do not prevent a network attacker from forging cleartext traffic.
+Legacy newline TCP and versioned UDP are explicitly insecure LAN/test configurations. The paired DTLS mode uses a different adapter and rejects plaintext. A shared peer identifier in the cleartext session handshake is a consistency check, not cryptographic authentication. Do not send sensitive sensor data over these modes outside a trusted, authorized test environment. Session IDs and duplicate filters do not prevent a network attacker from forging cleartext traffic.
 
 Selection must enforce security and delivery requirements before quality scoring. Authenticated sessions must not downgrade to insecure transport during handover. The insecure demo is opt-in and binds its test peers to loopback only. Opening a LAN-accessible receiver, firewall port, or public service is outside this mission's automatic setup.
 
@@ -24,7 +24,7 @@ TLS regression tests generate temporary certificates using the existing JDK tool
 
 ## Dependencies and licensing
 
-The portable communication module adds no third-party runtime dependencies. The app's only third-party dependency is `androidx.wear:wear`, declared in `app/build.gradle`; this work does not certify its vulnerability status. A release needs a current dependency inventory, vulnerability assessment, and license/notice review.
+The communication module uses Bouncy Castle TLS, utility and provider artifacts version 1.87 for DTLS. Android also uses `androidx.wear:wear`. The app merges the dependency licenses in its APK. A release needs a current dependency inventory, vulnerability assessment, and license/notice review.
 
 The original README asserted MIT licensing, but no LICENSE/NOTICE file was found in the audited repository. This mission does not create or infer a license grant on the owner's behalf. Existing sound and image assets also require provenance/redistribution confirmation before commercial distribution. Research links and illustrative architecture are not license clearance for prospective protocol libraries.
 
@@ -36,9 +36,8 @@ See `REVIEW.md`, `REVIEW-PLATFORM.md` and `TESTING.md` for actual verification a
 
 The trust boundary is the configured TLS endpoint and its platform/custom trust store.
 HTTPS endpoint identification checks the certificate name, including IP literals. The
-core does not install trust roots, pin certificates, implement revocation policy or
-rotate credentials. Production enrollment, trust-anchor distribution, expiry monitoring
-and device/client authorization remain deployment work. An injected socket factory is
+core can restrict leaf certificates per endpoint and locally revoke a certificate.
+It does not install trust roots. Central CA operations and authorization remain deployment work. An injected socket factory is
 trusted application configuration, not data supplied by a remote peer.
 
 HELLO/PROBE/START/RESUME validate protocol version, correlation nonce, session identity,

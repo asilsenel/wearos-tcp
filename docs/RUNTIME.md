@@ -37,8 +37,9 @@ alternative connection attempts. Only one alternative is measured at a time, rot
 through eligible candidates. This is explicitly configured candidate enumeration, not
 broadcast discovery. The cooperating peer must echo runtime application probes.
 
-Snapshots contain actual echoed RTT, jitter, timeout fraction and probe echo goodput.
-Probe throughput is **not** a measurement of maximum network capacity. Eight observations
+Snapshots contain echoed RTT, jitter, timeout fraction and received application goodput.
+Only accepted active-session data contributes bytes. A standby receives only probes, so
+both sides of a live selection use probe-only estimates. Goodput is a status measurement. Eight observations
 are retained per route, with a 30-second freshness window. A new connection/network
 change starts fresh measurements. No energy values or protocol preference scores are
 fabricated. Default selection retains the existing confidence, hysteresis, dwell,

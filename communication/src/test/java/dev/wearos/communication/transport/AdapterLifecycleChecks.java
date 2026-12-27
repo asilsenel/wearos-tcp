@@ -294,7 +294,7 @@ public final class AdapterLifecycleChecks {
                 Thread other = new Thread(() -> fixture.adapter.disconnect(new Result()), "callback-lock-check");
                 other.start();
                 try { other.join(1000); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-                if (other.isAlive()) cancelled.onComplete(SocketProtocolAdapter.error(CommunicationError.Code.IO, "callback held lock", null));
+                if (other.isAlive()) cancelled.onComplete(AdapterLifecycle.error(CommunicationError.Code.IO, "callback held lock", null));
                 else cancelled.onComplete(error);
             });
             fixture.adapter.close();

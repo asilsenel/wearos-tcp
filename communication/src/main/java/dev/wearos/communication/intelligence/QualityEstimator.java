@@ -65,7 +65,12 @@ public final class QualityEstimator {
         trim(deliveries);
     }
 
-    public synchronized Estimate estimate() {
+    public synchronized Estimate estimate() { return estimate(true); }
+
+    /** Compare probe-only standbys with an active route on the same observations. */
+    public synchronized Estimate probeEstimate() { return estimate(false); }
+
+    private Estimate estimate(boolean includeTraffic) {
         long now = clock.nanoTime();
         prune(now);
         ArrayList<Double> rtts = new ArrayList<>();
@@ -79,7 +84,7 @@ public final class QualityEstimator {
             previous = o.rtt;
         }
         double goodput = Double.NaN;
-        if (deliveries.size() >= 2) {
+        if (includeTraffic && deliveries.size() >= 2) {
             long span = deliveries.getLast().at - deliveries.getFirst().at;
             if (span > 0) {
                 double total = 0;
@@ -91,7 +96,7 @@ public final class QualityEstimator {
                 goodput = total * 1_000_000_000.0 / span;
             }
         }
-        if (!deliveries.isEmpty() && (!hasObservation || now - deliveries.getLast().at < now - newest)) {
+        if (includeTraffic && !deliveries.isEmpty() && (!hasObservation || now - deliveries.getLast().at < now - newest)) {
             newest = deliveries.getLast().at; hasObservation = true;
         }
         Collections.sort(rtts);
