@@ -3,7 +3,7 @@
 Current follow-up: Mission II below supersedes the historical missing-SDK, missing-runtime
 and failed-push limitations from Mission I. Historical findings/commands are retained.
 
-Baseline: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338` (`origin/main`). Integration branch: `codex/adaptive-multi-protocol-platform`.
+Baseline: `9165c9146809717ba8b6cc1518076dbf157859f2` (`origin/main`). Integration branch: `codex/adaptive-multi-protocol-platform`.
 
 The parent workspace was an empty, unborn Git repository; the existing GitHub repository was cloned into its own `wearos-tcp` directory without changing the parent history.
 
@@ -59,7 +59,7 @@ Contracts must be committed before dependent implementations. Required evidence 
 
 ## Mission II — 2026-11-30
 
-Baseline after history cleanup is `8dea7050aefe9c244baab48feee3a426358f1a96`, initially clean. The initial
+Baseline after history cleanup is `7056c2a2c3e22ba28594de1d45fafb31ffcedf1c`, initially clean. The initial
 push succeeded using verified `asilsenel` CLI identity and a per-command `gh auth
 git-credential` helper. The original remote feature branch matched the original baseline before work.
 No force push, main merge, PR, release or deployment was performed.

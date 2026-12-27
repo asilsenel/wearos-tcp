@@ -1,6 +1,6 @@
 # Repository baseline
 
-Audit baseline: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338` (`codex/adaptive-multi-protocol-platform`, also `origin/main` at audit time). The working tree was clean. No repository or ancestor `AGENTS.md` was present in the checked paths. All source file and line references in this document refer to that commit, not to later integrated changes. This report follows the checked-in implementation rather than assuming README claims are implemented.
+Audit baseline: `9165c9146809717ba8b6cc1518076dbf157859f2` (`codex/adaptive-multi-protocol-platform`, also `origin/main` at audit time). The working tree was clean. No repository or ancestor `AGENTS.md` was present in the checked paths. All source file and line references in this document refer to that commit, not to later integrated changes. This report follows the checked-in implementation rather than assuming README claims are implemented.
 
 ## What exists
 

@@ -1,6 +1,6 @@
 # Testing strategy and execution evidence
 
-Baseline commit: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`. Baseline source references below refer to that commit. Executable suites live under `communication/src/test/java` and `app/src/test/java`; both the standalone runners and Gradle `check` discover all `*Checks.java` classes explicitly. Gradle's default `test` task alone does not execute these main-method suites.
+Baseline commit: `9165c9146809717ba8b6cc1518076dbf157859f2`. Baseline source references below refer to that commit. Executable suites live under `communication/src/test/java` and `app/src/test/java`; both the standalone runners and Gradle `check` discover all `*Checks.java` classes explicitly. Gradle's default `test` task alone does not execute these main-method suites.
 
 ## Secure transport integration on top of b2fae21
 
