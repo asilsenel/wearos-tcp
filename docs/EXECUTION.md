@@ -59,9 +59,9 @@ Contracts must be committed before dependent implementations. Required evidence 
 
 ## Mission II — 2026-11-30
 
-Baseline verified as `b20e52adf9d313c53e615c9857e9f7da300a704d`, initially clean. The initial
+Baseline after history cleanup is `8dea7050aefe9c244baab48feee3a426358f1a96`, initially clean. The initial
 push succeeded using verified `asilsenel` CLI identity and a per-command `gh auth
-git-credential` helper. The remote feature-branch SHA matched the baseline before work.
+git-credential` helper. The original remote feature branch matched the original baseline before work.
 No force push, main merge, PR, release or deployment was performed.
 
 All five native workers used **gpt-5.6-luna / low**, as explicitly required by the user:
