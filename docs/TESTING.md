@@ -1,6 +1,6 @@
 # Testing strategy and execution evidence
 
-Baseline commit: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`. Baseline source references below refer to that commit. New executable suites live under `communication/src/test/java`; both the standalone runner and Gradle `check` discover all `*Checks.java` classes explicitly. Gradle's default `test` task alone does not execute these main-method suites.
+Baseline commit: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`. Baseline source references below refer to that commit. Executable suites live under `communication/src/test/java` and `app/src/test/java`; both the standalone runners and Gradle `check` discover all `*Checks.java` classes explicitly. Gradle's default `test` task alone does not execute these main-method suites.
 
 ## Integration verification (2026-11-30)
 
@@ -19,34 +19,47 @@ sh app/run-mode-checks.sh
 ./gradlew :communication:clean :communication:check --no-daemon --console=plain
 ```
 
-The clean Gradle check passed all nine discovered suites (13 executed tasks in the recorded run). A subsequent standalone run validated the tightened demo rollback assertion and 82-scenario session suite. CI runs both standalone scripts on JDK 17; hosted CI execution itself has not been observed.
+The clean Gradle check passed all nine discovered suites (13 executed tasks in the recorded run). A subsequent standalone run validated the tightened demo rollback assertion and 82-scenario session suite.
+
+Historical failures led to implementation and harness corrections; they are not hidden or counted as successful runs. Final independent reviews found no high-severity residual issue within their inspected scope. See `REVIEW.md` and `REVIEW-PLATFORM.md` for limitations.
+
+`xmllint --noout` accepted the manifest, main layout, and default/round strings. A static Java-to-XML resource-reference check found no missing IDs or strings. Neither check is Android compilation, resource linking, lint, or UI/device verification.
+
+## Suites
 
 | Suite | Main evidence |
 |---|---|
 | ContractChecks | Immutable payloads, configuration and input bounds |
 | IntelligenceChecks | RTT/jitter/loss/goodput, confidence/staleness, clock wrap, constrained scoring, dwell/hysteresis/security |
 | AdapterLifecycleChecks | TCP/UDP FIFO and byte bounds, cancellation, executor rejection, stale-send rejection, idle/partial frames, malformed UDP, legacy bytes, reader cleanup |
-| TlsChecks | Trusted localhost handshake and payload; wrong hostname and untrusted certificate rejected |
+| TlsChecks | Trusted localhost handshake and payload; wrong hostname and untrusted certificate rejected; a stalled peer cannot outlast the write deadline or block close |
+| DeadlineChecks | One total deadline each for slowly arriving frames, name lookup, blocked writes and a held TLS handshake; an unanswered lookup does not hold up other connections |
+| LatencyChecks | `TCP_NODELAY` on every TCP connection; echo round trips free of the delayed-acknowledgement penalty |
 | TransportChecks | Codec round-trip/malformed input and UDP capabilities |
 | PeerChecks | Session controls, peer bounds, close/rejection lifecycle |
 | SessionChecks | 82 ownership, transition, negative security, callback, deadline and concurrent-send scenarios |
 | SecurityLifecycleChecks | Independent TLS truth, held-handshake close, once completion and connected-send admission |
+| RecoveryBudgetChecks | Bounded reconnect attempts, total deadline, backoff limits and clock wrap |
+| RuntimeChecks | Switching both ways on measured quality, dwell, policy refusal, recovery after a peer close or a burst of loss, rollback after a refused resume |
+| RuntimeImpairmentChecks | Injected jitter, loss and duplicates, an unavailable alternative, candidate rotation, exhausted recovery budget |
+| RuntimeSafetyChecks | Encryption and delivery floors, single start, late callbacks, callback overload, sending during a handover |
 | IntegrationChecks | Production manager, separate real TCP/UDP measurements, continuity and target-timeout rollback with source echo |
 | CommunicationModeChecks (app script) | UI mode configuration/security/consent/migration policy, no Android runtime |
-
-Historical failures led to implementation and harness corrections; they are not hidden or counted as successful runs. Final independent reviews found no high-severity residual issue within their inspected scope. See `REVIEW.md` and `REVIEW-PLATFORM.md` for limitations.
-
-`xmllint --noout` accepted the manifest, main layout, and default/round strings. A static Java-to-XML resource-reference check found no missing IDs or strings. Neither check is Android compilation, resource linking, lint, or UI/device verification.
+| PeerConnectionChecks (app script) | The app's connection logic against real loopback peers in legacy, session, adaptive and TLS modes; failure reasons; no message reported as sent that was not; nothing reported after disconnect; threads end |
 
 ## Current build status
 
-Java 17.0.16 and the repository Gradle wrapper 7.4 are available in the audited environment. Running `./gradlew :app:assembleDebug` fails before Java compilation because Android SDK location is not configured:
+The build uses AGP 9.5.3 and Gradle 9.9.4 on JDK 17 or newer, with compile SDK 36 and target SDK 35. With an Android SDK configured, this builds the APK and runs lint and every suite above:
 
-> SDK location not found. Define a valid SDK location with an ANDROID_HOME environment variable or by setting the sdk.dir path in the project's local properties file.
+```sh
+./gradlew assembleDebug check
+```
 
-The project requests compile SDK 33 (`app/build.gradle:5-8`). Until an Android SDK location and required platform/build tools are available, Android compilation and device/emulator verification are blocked. This is an environment prerequisite failure, not a source compilation result. Do not add a machine-specific SDK path to tracked project files.
+It passed on 2026-12-23. Lint reported no errors and 17 warnings, 10 of them about unused resources. Both standalone scripts and `./gradlew :communication:check` work without an Android SDK.
 
-The baseline repository had no test source set or test dependencies (`app/build.gradle:29-38`). New JVM suites were introduced during this mission. No Android instrumentation/device results are available.
+CI runs two jobs on JDK 17. One runs the two standalone scripts. The other builds the APK and runs lint and `check` through Gradle.
+
+There are no automated Android instrumentation tests. `ANDROID.md` lists what was run by hand on emulators and what still needs a physical watch.
 
 ## Test layers
 

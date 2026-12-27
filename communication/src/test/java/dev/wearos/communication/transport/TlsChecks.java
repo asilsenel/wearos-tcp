@@ -11,6 +11,8 @@ import java.util.concurrent.*;
 /** Generates a short-lived localhost certificate with the installed JDK keytool. */
 public final class TlsChecks {
     public static void main(String[] args) throws Exception {
+        // Makes a JDK peer report a TCP close without close_notify as an error instead of end of stream.
+        System.setProperty("com.sun.net.ssl.requireCloseNotify", "true");
         Path dir=Files.createTempDirectory("comm-tls-");
         ExecutorService pool=null; ExecutorService untrustedPool=null; SSLServerSocket server=null; SSLServerSocket untrusted=null;
         SocketProtocolAdapter good=null, wrong=null, rejected=null;
@@ -37,6 +39,8 @@ public final class TlsChecks {
             wrong=new SocketProtocolAdapter(pool,clientContext.getSocketFactory()); wrong.configure(cfg); CountDownLatch failed=new CountDownLatch(1); final boolean[] wrongConnected={false}; final CommunicationError[] wrongError={null};
             wrong.connect(new ProtocolAdapter.Endpoint("127.0.0.1",server.getLocalPort(),2000),new NoopListener(new CountDownLatch(0),wrongError,wrongConnected,new CountDownLatch(0)),e->{wrongError[0]=e;failed.countDown();});
             assert failed.await(3,TimeUnit.SECONDS); assert wrongError[0]!=null && wrongError[0].getCode()==CommunicationError.Code.SECURITY; assert !wrongConnected[0]; assert !wrong.capabilities().hasAuthenticatedEncryption(); wrong.close(); server.close();
+            stalledPeerCannotOutliveDeadlineOrClose(serverContext,clientContext,pool);
+            closeSendsCloseNotify(serverContext,clientContext,pool);
             // A different certificate must fail even when the hostname is correct.
             Path otherKey=dir.resolve("other.jks");
             run("-genkeypair","-alias","other","-keyalg","RSA","-keystore",otherKey.toString(),"-storepass","changeit","-keypass","changeit","-dname","CN=localhost","-ext","SAN=dns:localhost","-validity","1","-noprompt");
@@ -47,6 +51,63 @@ public final class TlsChecks {
             assert untrustedFailed.await(3,TimeUnit.SECONDS); assert untrustedError[0]!=null && untrustedError[0].getCode()==CommunicationError.Code.SECURITY; assert !untrustedConnected[0]; assert !rejected.capabilities().hasAuthenticatedEncryption();
         } finally { release.countDown(); if(good!=null)good.close(); if(wrong!=null)wrong.close(); if(rejected!=null)rejected.close(); if(server!=null)try{server.close();}catch(IOException ignored){} if(untrusted!=null)try{untrusted.close();}catch(IOException ignored){} if(pool!=null)pool.shutdownNow(); if(untrustedPool!=null)untrustedPool.shutdownNow(); try(java.util.stream.Stream<Path> paths=Files.walk(dir)){paths.sorted((a,b)->b.compareTo(a)).forEach(p->{try{Files.deleteIfExists(p);}catch(IOException ignored){}});}}
     }
+    /** SSLSocket.close() waits for a write in progress, so neither a deadline nor a caller may depend on it. */
+    private static void stalledPeerCannotOutliveDeadlineOrClose(SSLContext serverContext, SSLContext clientContext, ExecutorService pool) throws Exception {
+        MessageEnvelope blocked = new MessageEnvelope(1, "tls-session", "blocked", 1, 0, new byte[18_000_000], 20_000_000);
+        for (boolean closeEarly : new boolean[]{false, true}) {
+            try (SSLServerSocket server = listen(serverContext)) {
+                Future<SSLSocket> peer = pool.submit(() -> accept(server)); // Never reads.
+                SocketProtocolAdapter adapter = connect(clientContext, pool, server, closeEarly ? 5000 : 300, 20_000_000);
+                CompletableFuture<CommunicationError.Code> sent = new CompletableFuture<>();
+                adapter.send(blocked, error -> sent.complete(error == null ? null : error.getCode()));
+                try {
+                    if (closeEarly) {
+                        Thread.sleep(300);
+                        check(!sent.isDone(), "the peer did not stall the write");
+                        long start = System.nanoTime();
+                        pool.submit(adapter::close).get(2, TimeUnit.SECONDS);
+                        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                        check(millis < 200, "close waited " + millis + " ms for the stalled write");
+                    }
+                    CommunicationError.Code result = sent.get(3, TimeUnit.SECONDS);
+                    check(result == (closeEarly ? CommunicationError.Code.CLOSED : CommunicationError.Code.TIMEOUT), "stalled TLS write ended with " + result);
+                } catch (TimeoutException stuck) {
+                    throw new AssertionError(closeEarly ? "close blocked behind the stalled TLS write" : "the write deadline did not end the stalled TLS write");
+                } finally { peer.get(3, TimeUnit.SECONDS).close(); }
+            }
+        }
+    }
+
+    private static void closeSendsCloseNotify(SSLContext serverContext, SSLContext clientContext, ExecutorService pool) throws Exception {
+        try (SSLServerSocket server = listen(serverContext)) {
+            Future<Integer> read = pool.submit(() -> { try (SSLSocket peer = accept(server)) { return peer.getInputStream().read(); } });
+            connect(clientContext, pool, server, 1000, 1200).close();
+            check(read.get(3, TimeUnit.SECONDS) == -1, "peer did not see an orderly end of stream");
+        }
+    }
+
+    private static SSLServerSocket listen(SSLContext context) throws IOException {
+        return (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0, 8, InetAddress.getLoopbackAddress());
+    }
+
+    private static SSLSocket accept(SSLServerSocket server) throws IOException {
+        SSLSocket socket = (SSLSocket) server.accept();
+        socket.startHandshake();
+        return socket;
+    }
+
+    private static SocketProtocolAdapter connect(SSLContext context, ExecutorService pool, SSLServerSocket server, int timeoutMillis, int maxBytes) throws Exception {
+        SocketProtocolAdapter adapter = new SocketProtocolAdapter(pool, context.getSocketFactory());
+        adapter.configure(new CommunicationConfiguration(CommunicationConfiguration.WireMode.VERSIONED_TCP, CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED, CommunicationConfiguration.Delivery.RELIABLE, maxBytes, 1, maxBytes));
+        CompletableFuture<String> connected = new CompletableFuture<>();
+        adapter.connect(new ProtocolAdapter.Endpoint("localhost", server.getLocalPort(), timeoutMillis), new NoopListener(new CountDownLatch(0), new CommunicationError[1], new boolean[1], new CountDownLatch(0)), error -> connected.complete(error == null ? "" : error.getMessage()));
+        String failure = connected.get(3, TimeUnit.SECONDS);
+        check(failure.isEmpty(), "TLS connect failed: " + failure);
+        return adapter;
+    }
+
+    private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+
     private static SSLContext context(Path key,String pass,String keyPass,Path trust) throws Exception {
         KeyManager[] km=null; TrustManager[] tm=null;
         if(key!=null){KeyStore ks=KeyStore.getInstance("JKS");try(InputStream in=Files.newInputStream(key)){ks.load(in,pass.toCharArray());}KeyManagerFactory f=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());f.init(ks,keyPass.toCharArray());km=f.getKeyManagers();}
