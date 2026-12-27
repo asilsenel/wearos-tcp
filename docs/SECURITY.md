@@ -8,6 +8,12 @@ Legacy newline TCP and versioned UDP are explicitly insecure LAN/test configurat
 
 Selection must enforce security and delivery requirements before quality scoring. Authenticated sessions must not downgrade to insecure transport during handover. The insecure demo is opt-in and binds its test peers to loopback only. Opening a LAN-accessible receiver, firewall port, or public service is outside this mission's automatic setup.
 
+The continuous runtime also retains monotonic security and configured-delivery floors
+across recovery and successful upgrades. Recovery to a fresh logical session is not a
+permission to weaken an authenticated/reliable session. An independent review found
+the initial upgrade-floor omission; both initial and handover commits now advance it.
+No TLS bypass, new certificate trust root, cloud service or public listener was installed.
+
 Frame and queue limits constrain individual connections. They are not a comprehensive denial-of-service defense. The reference peer uses bounded volatile state and is a test receiver, not a production multi-tenant server. There is no durable delivery journal or exactly-once guarantee.
 
 ## Device and privacy scope
@@ -25,3 +31,33 @@ The original README asserted MIT licensing, but no LICENSE/NOTICE file was found
 ## Verification
 
 See `REVIEW.md`, `REVIEW-PLATFORM.md` and `TESTING.md` for actual verification and remaining gaps. Passing local JVM tests is not a penetration test, security certification, device validation or production-readiness claim.
+
+## Mission III security audit boundaries
+
+The trust boundary is the configured TLS endpoint and its platform/custom trust store.
+HTTPS endpoint identification checks the certificate name, including IP literals. The
+core does not install trust roots, pin certificates, implement revocation policy or
+rotate credentials. Production enrollment, trust-anchor distribution, expiry monitoring
+and device/client authorization remain deployment work. An injected socket factory is
+trusted application configuration, not data supplied by a remote peer.
+
+HELLO/PROBE/START/RESUME validate protocol version, correlation nonce, session identity,
+peer consistency and peer resume state. A shared textual peer ID is not a device
+certificate binding. CMW1 peers on alternative routes must share authorized logical
+session state; a matching name alone does not establish resumability. TLS authenticates
+the server; it does not prove the authenticated server is benign or available.
+
+Session delivery rejects old sequence numbers and remembered duplicate IDs within
+bounded volatile state. A malicious authenticated peer can send a high sequence number
+or simply stop sending; no availability guarantee against that peer is claimed. A
+message with a rewritten sequence is not an exact ciphertext replay. Arbitrarily limiting
+forward jumps would also reject legitimate best-effort gaps, so this audit does not
+introduce an undocumented jump window. Dedup history is finite, not durable or global;
+reconnection/recovery is not an exactly-once delivery mechanism.
+
+Secure and ordered application policies are hard eligibility constraints before quality
+scoring. Runtime security and configured-delivery floors survive recovery and upgrades.
+The Android secure adaptive mode uses two authenticated ordered TCP candidates and never
+adds an insecure candidate. WSS configuration likewise requires authenticated encryption;
+TCP and UDP adapters must reject a WebSocket wire mode. Neither interface provisions trust
+for self-signed test servers. Test certificates remain temporary local fixtures.

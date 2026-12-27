@@ -5,7 +5,7 @@ Mevcut Java/Wear OS TCP istemcisinden evrilen, platformdan bağımsız iletişim
 ## Yapı ve kapsam
 
 - `app`: Wear OS arayüzü, kullanıcı onaylı ivmeölçer örnekleme ve Android yaşam döngüsü entegrasyonu.
-- `communication`: bağımlılıksız Java 8 iletişim sözleşmeleri, TCP/UDP adaptörleri, çerçeveleme, ağ kalitesi ölçümü, kısıtlı adaptif seçim ve mantıksal oturum geçişleri.
+- `communication`: bağımlılıksız Java 8 iletişim sözleşmeleri, TCP/UDP adaptörleri, çerçeveleme, sürekli adaptif runtime, ölçüme dayalı seçim, sınırlı kurtarma ve mantıksal oturum geçişleri.
 - `docs`: mimari kararlar, protokol araştırması, güvenlik sınırları ve doğrulama kayıtları.
 
 | Yapılandırma | Güvenlik / teslimat | Karşı uç |
@@ -24,6 +24,7 @@ JDK 17 ile, Android SDK gerektirmeden:
 sh communication/run-checks.sh
 sh app/run-mode-checks.sh
 ./gradlew :communication:check --no-daemon
+./gradlew :communication:runtimeSoak --no-daemon
 ```
 
 Script Java 8 API uyumuyla derler ve `*Checks` yürütülebilir testlerini çalıştırır. Gradle `check` aynı test sınıflarını açıkça çalıştırır; yalnızca `test` görevi bunların yerine geçmez. TLS testleri mevcut JDK `keytool` aracını ve geçici yerel sertifikaları kullanır. Testler loopback üzerinde çalışır; dış servise veya fiziksel saate bağlanmaz.
@@ -44,7 +45,8 @@ Legacy karşı uç denemesinde `nc -l 5555` kullanılabilir; bu komut dinleyici 
 
 ## Teknik belgeler
 
-- [Türkçe teslim raporu ve faz durumları](docs/DELIVERY.md), [Android entegrasyonu ve sınırları](docs/ANDROID.md)
+- [İlk görev teslim raporu](docs/DELIVERY.md), [İkinci görev teslim raporu](docs/DELIVERY-II.md), [Android entegrasyonu ve sınırları](docs/ANDROID.md)
+- [Sürekli runtime ve kurtarma](docs/RUNTIME.md)
 - [Başlangıç analizi](docs/BASELINE.md) ve [ürün kapsamı](docs/PRODUCT.md)
 - [Mimari kararlar](docs/ARCHITECTURE.md) ve [API sözleşmeleri](docs/CONTRACTS.md)
 - [Ölçüm ve adaptif seçim](docs/INTELLIGENCE.md), [oturum/handover](docs/HANDOVER.md)

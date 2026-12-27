@@ -154,6 +154,7 @@ public final class PeerConnectionChecks {
     private static void tlsSessionIsValidated(SSLContext localhost) throws Exception {
         try (LoopbackPeer peer = new LoopbackPeer(PEERS, "app-check");
              SSLServerSocket server = (SSLServerSocket) localhost.getServerSocketFactory().createServerSocket(0, 4, InetAddress.getLoopbackAddress());
+             SSLServerSocket secondary = (SSLServerSocket) localhost.getServerSocketFactory().createServerSocket(0, 4, InetAddress.getLoopbackAddress());
              App app = new App(server.getLocalPort(), 1)) {
             peer.start();
             PEERS.execute(() -> decryptTo(server, peer.tcpPort()));
@@ -163,6 +164,18 @@ public final class PeerConnectionChecks {
             check("10.0.0.5 is OK".equals(app.messages.poll(3, TimeUnit.SECONDS)), "TLS echo was missing");
             app.connect(CommunicationMode.VERSIONED_TCP_TLS, "127.0.0.1"); // Not named by the certificate.
             app.awaitStatus("Session failed: connect failed", false);
+
+            PEERS.execute(() -> decryptTo(secondary, peer.tcpPort()));
+            // The certificate names only localhost. The second route must use its own host and port.
+            app.call(() -> {
+                app.connection.connect(CommunicationMode.ADAPTIVE_SECURE_TCP,
+                        "127.0.0.1", server.getLocalPort(), "localhost", secondary.getLocalPort());
+                return null;
+            });
+            await(() -> app.connected && app.status.contains("secondary"),
+                    () -> "secure secondary did not become active: " + app.statuses);
+            app.send("secure fallback", () -> { });
+            check("secure fallback".equals(app.messages.poll(3, TimeUnit.SECONDS)), "secondary TLS echo was missing");
         }
     }
 

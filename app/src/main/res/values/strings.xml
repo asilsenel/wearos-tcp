@@ -8,6 +8,9 @@
     <string name="title_activity_ip_address">ipAddress</string>
     <string name="enter_ip_address">Enter IP Address</string>
     <string name="enter_endpoint">Enter server IP or hostname</string>
+    <string name="enter_port">Port (default 5555)</string>
+    <string name="enter_second_endpoint">Secure adaptive endpoint 2 host</string>
+    <string name="enter_second_port">Secure adaptive endpoint 2 port</string>
     <string name="save">Save</string>
     <string name="save_ip">save</string>
     <string name="ok">OK</string>
@@ -29,5 +32,6 @@
         <item>Versioned TCP with TLS</item>
         <item>Lab UDP (unencrypted; lab consent)</item>
         <item>Continuous adaptive TCP ↔ UDP (unencrypted; lab consent)</item>
+        <item>Secure adaptive TCP (TLS, ordered; two endpoints)</item>
     </string-array>
 </resources>

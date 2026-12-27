@@ -1,3 +1,10 @@
 <resources>
     <string name="hello_world">Hello Round World!</string>
+    <string-array name="communication_modes">
+        <item>Legacy TCP (newline; lab consent)</item>
+        <item>Versioned TCP with TLS</item>
+        <item>Lab UDP (unencrypted; lab consent)</item>
+        <item>Continuous adaptive TCP ↔ UDP (unencrypted; lab consent)</item>
+        <item>Secure adaptive TCP (TLS, ordered; two endpoints)</item>
+    </string-array>
 </resources>
