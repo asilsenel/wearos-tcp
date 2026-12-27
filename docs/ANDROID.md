@@ -8,12 +8,13 @@ The application remains Java/Android Views with its original package, name, audi
 - **Versioned TCP with TLS:** platform trust store and hostname verification, versioned peer controls. Self-signed development servers are not automatically trusted. A compatible provisioned peer is required; the app does not install a CA or bypass validation.
 - **Lab UDP:** versioned best-effort session, no encryption or authentication.
 - **Continuous adaptive TCP ↔ UDP:** `AdaptiveRuntime` keeps a validated session on one protocol, measures both with echo probes, and hands over when the other is clearly better. Messages sent during a handover use the previous protocol until the peer has validated the new one. After a lost connection it reconnects within a bounded number of attempts, as a new session, and never resends a message whose fate is unknown.
+- **Secure adaptive TCP:** enter two hosts and ports. Both candidates use authenticated TLS and ordered delivery. See [runtime bounds and recovery](RUNTIME.md).
 
 The OK sound means that the message was handed to the network, not that the peer received it. A message that could not be sent is reported as `Send failed` with the reason.
 
 Every cleartext mode requires the unchecked-by-default lab consent control. Switching mode or withdrawing consent disconnects, including while connection setup is in progress. Returning from the background requires an explicit connection action. Sensor capture is separately opt-in.
 
-Both versioned protocols require a cooperating receiver speaking `WIRE.md` and sharing logical session state. The app uses port 5555 for both TCP and UDP. The bundled JVM demo binds ephemeral loopback ports for safe tests and cannot be reached from a physical watch. A LAN deployment needs an explicitly authorized receiver and credential/network provisioning; no public listener is installed by this work.
+Both versioned protocols require a cooperating receiver speaking `WIRE.md` and sharing logical session state. The app defaults to port 5555 for both TCP and UDP. The bundled JVM demo binds ephemeral loopback ports for safe tests and cannot be reached from a physical watch. A LAN deployment needs an explicitly authorized receiver and credential/network provisioning; no public listener is installed by this work.
 
 ## Lifecycle and sensor bounds
 
@@ -36,7 +37,7 @@ On 2026-12-23 the app was run by hand on Wear OS emulators, against receivers on
 
 Round screen, Wear OS 3 (Android 11):
 
-- All four modes connected and delivered the OK message. The UDP, adaptive and TLS sessions also received its echo.
+- All four modes in that build connected and delivered the OK message. The UDP, adaptive and TLS sessions also received its echo.
 - A TLS server with an untrusted certificate was refused. The same server was accepted once its test CA had been added to the emulator.
 - When the peer reset the connection, the screen showed the reason. OK was then refused, without its sound.
 - The accelerometer sent 10 samples per second over UDP, and their echoes were not shown as messages.

@@ -1,5 +1,10 @@
 # Session handover
 
+Mission II adds automatic orchestration in [AdaptiveRuntime](RUNTIME.md), without rewriting
+this manager. Preference transitions use the same RESUME validation below. Fault recovery
+closes failed routes and starts a **new** manager/session; it does not silently replay
+uncertain sends or claim durable session resumption after both routes fail.
+
 The production `SessionManager` owns one versioned logical session. Its public API remains compatible with the demo and Android callers:
 
 ```java
