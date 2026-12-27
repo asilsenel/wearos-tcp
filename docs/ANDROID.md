@@ -10,11 +10,19 @@ The application remains Java/Android Views with its original package, name, audi
 - **Continuous adaptive TCP ↔ UDP:** `AdaptiveRuntime` keeps a validated session on one protocol, measures both with echo probes, and hands over when the other is clearly better. Messages sent during a handover use the previous protocol until the peer has validated the new one. After a lost connection it reconnects within a bounded number of attempts, as a new session, and never resends a message whose fate is unknown.
 - **Secure adaptive TCP:** enter two hosts and ports. Both candidates use authenticated TLS and ordered delivery. See [runtime bounds and recovery](RUNTIME.md).
 
+- **Secure WebSocket** uses one binary CMW1 envelope per message at `/cmw1`.
+- **Paired UDP** uses the [TLS approval and DTLS flow](SECURE-TRANSPORTS.md). One encrypted
+  pairing is retained. The watch can reconnect, replace it or forget it.
+
+Incoming messages, session status, default network availability, certificate expiry and
+sensor state have separate views. A new connection resets the last message. Runtime
+updates leave it visible. The expiry notice changes within 30 days of expiration.
+
 The OK sound means that the message was handed to the network, not that the peer received it. A message that could not be sent is reported as `Send failed` with the reason.
 
 Every cleartext mode requires the unchecked-by-default lab consent control. Switching mode or withdrawing consent disconnects, including while connection setup is in progress. Returning from the background requires an explicit connection action. Sensor capture is separately opt-in.
 
-Both versioned protocols require a cooperating receiver speaking `WIRE.md` and sharing logical session state. The app defaults to port 5555 for both TCP and UDP. The bundled JVM demo binds ephemeral loopback ports for safe tests and cannot be reached from a physical watch. A LAN deployment needs an explicitly authorized receiver and credential/network provisioning; no public listener is installed by this work.
+All versioned transports require a cooperating receiver speaking `WIRE.md` and sharing logical session state. The app defaults to port 5555 for both TCP and UDP. The bundled JVM demo binds ephemeral loopback ports for safe tests and cannot be reached from a physical watch. A LAN deployment needs an explicitly authorized receiver and credential/network provisioning; no public listener is installed by this work.
 
 ## Lifecycle and sensor bounds
 

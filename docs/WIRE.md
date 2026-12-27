@@ -21,3 +21,7 @@ For a handover, the worker sends `HELLO`, `PROBE`, then `RESUME`. The request ca
 Data envelopes are echoed with the original session ID, message ID, sequence, timestamp, and payload. Duplicate detection is therefore available to the session worker; the transport does not claim exactly-once delivery. The loopback peer uses one bounded volatile resume table shared by its accepted sockets. It accepts loopback only, limits concurrent sockets to 16, and closes idle sockets after 30 seconds.
 
 For secure TCP, the client creates a standard `SSLSocket`, sets HTTPS endpoint identification, and completes the trust-store handshake before reporting authenticated encryption. The TLS checks generate a temporary JKS certificate for `localhost`, trust only that certificate, verify a successful `localhost` connection, and verify rejection for `127.0.0.1` because the certificate has no matching IP identity. Plain TCP and UDP remain explicit lab/test modes.
+
+The WSS adapter carries one binary CMW1 envelope without a TCP length prefix.
+DTLS carries one envelope in each authenticated datagram. The separate TLS enrollment
+exchange and its limits are specified in [secure transports](SECURE-TRANSPORTS.md).

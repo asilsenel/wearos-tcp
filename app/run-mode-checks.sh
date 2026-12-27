@@ -14,10 +14,11 @@ cd "$repo_dir"
   find communication/src/main/java app/src/test/java -name '*.java' -print
   printf 'app/src/main/java/asilsenel/example/app/%s.java\n' CommunicationMode PeerConnection
 } > "$tmp_dir/sources"
-javac --release 8 -encoding UTF-8 -Xlint:all -d "$tmp_dir/classes" @"$tmp_dir/sources"
+deps=$(sh communication/check-classpath.sh)
+javac -cp "$deps" --release 8 -encoding UTF-8 -Xlint:all -d "$tmp_dir/classes" @"$tmp_dir/sources"
 
 for source in app/src/test/java/asilsenel/example/app/*Checks.java; do
   suite=$(basename "$source" .java)
-  java -ea -cp "$tmp_dir/classes" "asilsenel.example.app.$suite"
+  java -ea -cp "$deps:$tmp_dir/classes" "asilsenel.example.app.$suite"
   printf '%s: PASS\n' "$suite"
 done

@@ -5,7 +5,7 @@ Mevcut Java/Wear OS TCP istemcisinden evrilen, platformdan bağımsız iletişim
 ## Yapı ve kapsam
 
 - `app`: Wear OS arayüzü, kullanıcı onaylı ivmeölçer örnekleme ve Android yaşam döngüsü entegrasyonu.
-- `communication`: bağımlılıksız Java 8 iletişim sözleşmeleri, TCP/UDP adaptörleri, çerçeveleme, sürekli adaptif runtime, ölçüme dayalı seçim, sınırlı kurtarma ve mantıksal oturum geçişleri.
+- `communication`: Java 8 iletişim sözleşmeleri, TCP, UDP, WSS ve eşleştirilmiş DTLS adaptörleri, çerçeveleme, sürekli adaptif runtime, ölçüme dayalı seçim, sınırlı kurtarma ve mantıksal oturum geçişleri.
 - `docs`: mimari kararlar, protokol araştırması, güvenlik sınırları ve doğrulama kayıtları.
 
 | Yapılandırma | Güvenlik / teslimat | Karşı uç |
@@ -13,12 +13,16 @@ Mevcut Java/Wear OS TCP istemcisinden evrilen, platformdan bağımsız iletişim
 | Legacy TCP newline | Açıkça izin verilen güvensiz LAN/test; TCP sıralı bayt akışı | Mevcut satır protokolü, varsayılan port 5555 |
 | Versioned TCP | TLS ile sunucu sertifikası ve host doğrulaması; açık metin yalnızca lab modu | CMW1 çerçeveleri ve oturum kontrol protokolü |
 | Versioned UDP | Yalnızca güvensiz lab; best-effort, datagram boyutu en fazla 1200 bayt | CMW1 datagramları ve oturum kontrol protokolü |
+| Secure WebSocket | TLS ve host doğrulaması, sıralı ikili mesajlar | `/cmw1` yolunda WSS ve CMW1 |
+| Paired UDP | DTLS 1.2, cihaza özel anahtar, sıralama garantisi yok | Aynı portta TLS ile eşleştirme ve UDP ile DTLS |
+
+Saatte **Paired UDP** seçip **Pair via TLS** düğmesine dokunun. Altı haneli kodu yalnızca kendi alıcınızda doğrulayın. Sonraki bağlantılarda aynı adres ve portu kullanın. [Alıcı sözleşmesi ve sertifika işlemleri](docs/SECURE-TRANSPORTS.md).
 
 UDP, TCP'nin güvenilirliğini veya sıralamasını devralmaz. TLS, istemci kimlik doğrulaması/cihaz eşleştirme hizmeti değildir. QUIC, BLE, MQTT ve diğer araştırılan protokoller için adaptör uygulanmadı. Ayrıntılar: [protokol matrisi](docs/PROTOCOLS.md), [wire sözleşmesi](docs/WIRE.md), [güvenlik](docs/SECURITY.md).
 
 ## JVM doğrulaması
 
-JDK 17 ile, Android SDK gerektirmeden:
+JDK 17 ile, Android SDK gerektirmeden çalıştırılabilir. İlk çalıştırmada betikler Bouncy Castle 1.87 bağımlılıklarını Maven Central üzerinden indirir ve SHA-256 değerlerini kontrol eder. `curl` ve `shasum` gerekir.
 
 ```sh
 sh communication/run-checks.sh

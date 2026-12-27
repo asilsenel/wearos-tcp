@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /** Immutable, validated transport and security settings. No credentials are exposed in toString(). */
 public final class CommunicationConfiguration {
-    public enum WireMode { LEGACY_TCP_NEWLINE, VERSIONED_TCP, VERSIONED_WEBSOCKET, UDP_ENVELOPE }
+    public enum WireMode { LEGACY_TCP_NEWLINE, VERSIONED_TCP, VERSIONED_WEBSOCKET, UDP_ENVELOPE, DTLS_ENVELOPE }
     public enum SecurityMode { AUTHENTICATED_ENCRYPTED, INSECURE_EXPLICIT_LAN_OR_TEST }
     public enum Delivery { BEST_EFFORT, RELIABLE, ORDERED }
 
@@ -24,10 +24,13 @@ public final class CommunicationConfiguration {
         if (maxMessageBytes < 1 || maxQueuedMessages < 1 || maxQueuedBytes < 1) {
             throw new IllegalArgumentException("message and queue bounds must be positive");
         }
-        if (wireMode == WireMode.UDP_ENVELOPE) {
+        if (isDatagram()) {
             if (maxMessageBytes > MAX_UDP_DATAGRAM_BYTES) throw new IllegalArgumentException("UDP datagram exceeds 1200 bytes");
             if (delivery != Delivery.BEST_EFFORT) throw new IllegalArgumentException("UDP contract is best effort and unordered");
-            if (securityMode != SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST) throw new IllegalArgumentException("UDP security is not implemented by this contract");
+            if ((wireMode == WireMode.DTLS_ENVELOPE) != (securityMode == SecurityMode.AUTHENTICATED_ENCRYPTED))
+                throw new IllegalArgumentException("UDP security must match the wire mode");
+            if (wireMode == WireMode.DTLS_ENVELOPE && maxMessageBytes > 1024)
+                throw new IllegalArgumentException("reserve space for DTLS record overhead");
         }
         if (wireMode == WireMode.VERSIONED_WEBSOCKET
                 && securityMode != SecurityMode.AUTHENTICATED_ENCRYPTED) {
@@ -37,6 +40,7 @@ public final class CommunicationConfiguration {
         this.maxQueuedMessages = maxQueuedMessages;
         this.maxQueuedBytes = maxQueuedBytes;
     }
+    public boolean isDatagram() { return wireMode == WireMode.UDP_ENVELOPE || wireMode == WireMode.DTLS_ENVELOPE; }
     public WireMode getWireMode() { return wireMode; }
     public SecurityMode getSecurityMode() { return securityMode; }
     public Delivery getDelivery() { return delivery; }

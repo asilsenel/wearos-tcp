@@ -1,6 +1,13 @@
 package asilsenel.example.app;
 
 import dev.wearos.communication.demo.LoopbackPeer;
+import dev.wearos.communication.ProtocolAdapter;
+import dev.wearos.communication.transport.*;
+import java.net.DatagramSocket;
+import java.util.concurrent.Future;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.SSLHandshakeException;
 import dev.wearos.communication.runtime.AdaptiveRuntime;
 
 import java.io.BufferedReader;
@@ -49,6 +56,8 @@ public final class PeerConnectionChecks {
         sessionEchoesTextButNotSensorSamples();
         adaptiveModeConnectsAndEchoes();
         tlsSessionIsValidated(localhost);
+        pairAndEcho(localhost, false);
+        pairAndEcho(localhost, true);
         check(PeerConnection.canSend(AdaptiveRuntime.State.SWITCHING), "a protocol switch must not refuse messages");
         check(!PeerConnection.canSend(AdaptiveRuntime.State.RECOVERING), "there is no route to send on while recovering");
         connectionThreadsEnd();
@@ -148,6 +157,49 @@ public final class PeerConnectionChecks {
             String echo = app.messages.poll(3, TimeUnit.SECONDS);
             check("10.0.0.5 is OK".equals(echo), "adaptive echo was " + echo + "; saw " + app.statuses);
             await(() -> sent.get() == 1, () -> "a delivered message was not reported as sent"); // The echo can overtake it.
+        }
+    }
+
+    private static void pairAndEcho(SSLContext localhost, boolean approve) throws Exception {
+        InetAddress local = InetAddress.getLoopbackAddress();
+        BlockingQueue<String> display = new LinkedBlockingQueue<>();
+        try (SSLServerSocket server = (SSLServerSocket) localhost.getServerSocketFactory().createServerSocket(0, 2, local);
+             DatagramSocket data = new DatagramSocket(server.getLocalPort(), local);
+             PairingExchange request = new PairingExchange();
+             App app = new App(server.getLocalPort(), data.getLocalPort())) {
+            server.setSoTimeout(5000);
+            Future<DevicePairing> result = PEERS.submit(() -> {
+                try (SSLSocket accepted = (SSLSocket) server.accept()) {
+                    accepted.setSoTimeout(4000);
+                    return PairingExchange.approve(accepted, code -> {
+                        try {
+                            check(code.equals(display.poll(3, TimeUnit.SECONDS)), "different confirmation code");
+                            return approve;
+                        } catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
+                    });
+                } catch (SSLHandshakeException rejected) {
+                    if (approve) throw rejected;
+                    return null;
+                }
+            });
+            DevicePairing device;
+            try {
+                device = request.request(new ProtocolAdapter.Endpoint("localhost", server.getLocalPort(), 5000),
+                        (SSLSocketFactory) SSLSocketFactory.getDefault(), app.connection.certificates(), display::add);
+            } catch (SSLHandshakeException denied) {
+                check(!approve && result.get(4, TimeUnit.SECONDS) == null, "unexpected enrollment failure");
+                return;
+            }
+            check(approve, "unapproved enrollment");
+            try (DevicePairing peer = result.get(4, TimeUnit.SECONDS)) {
+                PEERS.submit(() -> { DtlsEchoPeer.serve(data, peer, 5000); return null; });
+                app.call(() -> { app.connection.connectPaired("localhost", data.getLocalPort(), device); return null; });
+                app.awaitStatus("Paired DTLS session active", true);
+                app.send("watch", () -> { });
+                check("watch".equals(app.messages.poll(3, TimeUnit.SECONDS)), "missing paired DTLS echo");
+                app.call(() -> { app.connection.disconnect(); return null; });
+                check(device.isRevoked(), "session retained the device secret");
+            }
         }
     }
 

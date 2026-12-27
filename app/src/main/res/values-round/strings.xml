@@ -6,5 +6,7 @@
         <item>Lab UDP (unencrypted; lab consent)</item>
         <item>Continuous adaptive TCP ↔ UDP (unencrypted; lab consent)</item>
         <item>Secure adaptive TCP (TLS, ordered; two endpoints)</item>
+        <item>Secure WebSocket (WSS)</item>
+        <item>Paired UDP (DTLS)</item>
     </string-array>
 </resources>

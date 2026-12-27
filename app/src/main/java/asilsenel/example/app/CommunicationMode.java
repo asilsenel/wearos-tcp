@@ -13,7 +13,9 @@ public enum CommunicationMode {
     VERSIONED_TCP_TLS(false),
     LAB_UDP(true),
     ADAPTIVE_LAB_TCP_UDP(true),
-    ADAPTIVE_SECURE_TCP(false);
+    ADAPTIVE_SECURE_TCP(false),
+    SECURE_WSS(false),
+    PAIRED_DTLS(false);
 
     private final boolean requiresLabConsent;
 
@@ -37,6 +39,12 @@ public enum CommunicationMode {
             case VERSIONED_TCP_TLS:
                 return configuration(CommunicationConfiguration.WireMode.VERSIONED_TCP,
                         CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED, 4096);
+            case SECURE_WSS:
+                return configuration(CommunicationConfiguration.WireMode.VERSIONED_WEBSOCKET,
+                        CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED, 4096);
+            case PAIRED_DTLS:
+                return configuration(CommunicationConfiguration.WireMode.DTLS_ENVELOPE,
+                        CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED, 1024);
             case LAB_UDP:
                 return configuration(CommunicationConfiguration.WireMode.UDP_ENVELOPE,
                         CommunicationConfiguration.SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST, 1024);
@@ -65,7 +73,7 @@ public enum CommunicationMode {
     }
 
     public CommunicationPolicy policy() {
-        if (this == VERSIONED_TCP_TLS) return CommunicationPolicy.secureDefault();
+        if (this == VERSIONED_TCP_TLS || this == SECURE_WSS || this == PAIRED_DTLS) return CommunicationPolicy.secureDefault();
         if (this == ADAPTIVE_SECURE_TCP) {
             return new CommunicationPolicy(true, false, true, CommunicationConfiguration.Delivery.ORDERED);
         }
