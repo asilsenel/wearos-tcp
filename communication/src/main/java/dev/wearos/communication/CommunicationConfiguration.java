@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /** Immutable, validated transport and security settings. No credentials are exposed in toString(). */
 public final class CommunicationConfiguration {
-    public enum WireMode { LEGACY_TCP_NEWLINE, VERSIONED_TCP, UDP_ENVELOPE }
+    public enum WireMode { LEGACY_TCP_NEWLINE, VERSIONED_TCP, VERSIONED_WEBSOCKET, UDP_ENVELOPE }
     public enum SecurityMode { AUTHENTICATED_ENCRYPTED, INSECURE_EXPLICIT_LAN_OR_TEST }
     public enum Delivery { BEST_EFFORT, RELIABLE, ORDERED }
 
@@ -28,6 +28,10 @@ public final class CommunicationConfiguration {
             if (maxMessageBytes > MAX_UDP_DATAGRAM_BYTES) throw new IllegalArgumentException("UDP datagram exceeds 1200 bytes");
             if (delivery != Delivery.BEST_EFFORT) throw new IllegalArgumentException("UDP contract is best effort and unordered");
             if (securityMode != SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST) throw new IllegalArgumentException("UDP security is not implemented by this contract");
+        }
+        if (wireMode == WireMode.VERSIONED_WEBSOCKET
+                && securityMode != SecurityMode.AUTHENTICATED_ENCRYPTED) {
+            throw new IllegalArgumentException("WebSocket requires authenticated encryption");
         }
         this.maxMessageBytes = maxMessageBytes;
         this.maxQueuedMessages = maxQueuedMessages;

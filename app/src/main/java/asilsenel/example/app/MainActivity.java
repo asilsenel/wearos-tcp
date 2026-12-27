@@ -44,6 +44,9 @@ public final class MainActivity extends Activity {
     private Button connectButton;
     private Button sensorButton;
     private EditText endpointInput;
+    private EditText endpointPortInput;
+    private EditText secondEndpointInput;
+    private EditText secondEndpointPortInput;
     private Spinner modeSpinner;
     private CheckBox labConsent;
     private MediaPlayer incomingPlayer;
@@ -64,6 +67,9 @@ public final class MainActivity extends Activity {
         connectButton = findViewById(R.id.button_ip);
         sensorButton = findViewById(R.id.sensorButton);
         endpointInput = findViewById(R.id.editTextIp);
+        endpointPortInput = findViewById(R.id.editTextPort);
+        secondEndpointInput = findViewById(R.id.editTextSecondIp);
+        secondEndpointPortInput = findViewById(R.id.editTextSecondPort);
         modeSpinner = findViewById(R.id.protocolMode);
         labConsent = findViewById(R.id.labConsent);
         incomingPlayer = MediaPlayer.create(this, R.raw.samsung);
@@ -90,6 +96,9 @@ public final class MainActivity extends Activity {
         });
         modeSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                boolean secureAdaptive = modeAt(position) == CommunicationMode.ADAPTIVE_SECURE_TCP;
+                secondEndpointInput.setVisibility(secureAdaptive ? View.VISIBLE : View.GONE);
+                secondEndpointPortInput.setVisibility(secureAdaptive ? View.VISIBLE : View.GONE);
                 if (connection.mode() != null && connection.mode() != modeAt(position)) disconnect("Mode changed; reconnect to apply");
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
@@ -169,8 +178,19 @@ public final class MainActivity extends Activity {
         }
         String host = endpointInput.getText().toString().trim();
         if (host.isEmpty()) { showStatus("Enter server IP address", false); return; }
+        Integer endpointPortValue = CommunicationMode.parsePort(endpointPortInput.getText().toString(), PeerConnection.DEFAULT_PORT);
+        if (endpointPortValue == null) { showStatus("Enter a valid server port (1–65535)", false); return; }
+        int endpointPort = endpointPortValue;
+        Integer secondPort = CommunicationMode.parsePort(secondEndpointPortInput.getText().toString(), -1);
+        if (mode == CommunicationMode.ADAPTIVE_SECURE_TCP
+                && (secondEndpointInput.getText().toString().trim().isEmpty()
+                || secondPort == null || secondPort < 1)) {
+            showStatus("Secure adaptive mode requires two host/port endpoints", false);
+            return;
+        }
         connectButton.setText(R.string.disconnect);
-        connection.connect(mode, host);
+        connection.connect(mode, host, endpointPort, secondEndpointInput.getText().toString().trim(),
+                mode == CommunicationMode.ADAPTIVE_SECURE_TCP ? secondPort : endpointPort);
     }
 
     private void disconnect(String status) {

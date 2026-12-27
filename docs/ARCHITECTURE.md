@@ -27,3 +27,25 @@ State tables, actual APIs and implementation-specific concurrency guarantees are
 ## Verification boundary
 
 Pure Java tests establish local deterministic and loopback behavior. They do not establish on-watch energy, radio handover, Android UI compatibility or physical-device reliability. Those require Android SDK/emulator/device evidence. No hard real-time or commercial-production readiness is claimed.
+
+## ADR 005 — One bounded continuous runtime, fresh recovery sessions
+
+Mission II introduces `AdaptiveRuntime` above the existing estimator, selector and session
+manager. One owner serializes configuration evaluation and transitions. One separately
+validated measurement session at a time supplies alternative-route evidence; a selected
+target is revalidated with RESUME before commit, not promoted from an unrelated probe
+session. Configured candidates are capped at four. No new protocol or dependency is added.
+
+Fault recovery deliberately creates a new logical session with bounded exponential retry
+and jitter, not an unproven durable resume. Ambiguous messages are never replayed. Security
+and configured delivery floors survive upgrades and recovery. See [RUNTIME.md](RUNTIME.md)
+for lifecycle, callback bounds and measurement costs.
+
+## Mission III extension
+
+The secure two-route Android mode composes the existing AdaptiveRuntime with two TLS
+SocketProtocolAdapter candidates. The selected WSS increment adds an adapter and framing
+codec to the same Java8 module; it does not replace the estimator, selector, session manager
+or runtime. External EVREN workers are development tools only and introduce no runtime
+provider dependency. See PROTOCOL-EXPANSION-III.md for selection evidence and DELIVERY-III.md
+for executed quality gates and remaining deployment limitations.

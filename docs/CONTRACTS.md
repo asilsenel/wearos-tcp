@@ -1,6 +1,6 @@
 # Communication core contracts (D3)
 
-Dependency-free Java 8 contracts for Android/JVM consumers live in `communication/src/main/java/dev/wearos/communication`. No transport implementation is included at this milestone.
+Dependency-free Java 8 contracts for Android/JVM consumers live in `communication/src/main/java/dev/wearos/communication`. The original D3 contract milestone preceded transport implementation; current implementations include TCP/TLS, UDP, SessionManager and AdaptiveRuntime.
 
 ## API
 
@@ -29,3 +29,23 @@ Before selecting or switching a target, validate peer hello, nonce-bound probe/e
 ## Worker integration
 
 Adapter workers own sockets, framing, TLS handshake and cleanup. Measurement workers produce `NetworkQualitySnapshot` values and label unavailable metrics `NaN`. Selection workers reject security, delivery, peer, size, and migration mismatches before scoring. Session workers use envelopes only on versioned transports and handle legacy newline as its own non-migratable session. The JDK-only contract harness is `communication/run-contract-checks.sh`.
+
+Mission II adds [AdaptiveRuntime](RUNTIME.md): `start()`, `send(payload, completion)`,
+`networkChanged(available)`, immutable `status()`, terminal asynchronous `close()` and
+off-UI `awaitTermination`. It owns control/timer executors but not the factory's I/O executor.
+Candidate endpoints must support versioned peer controls and echoed runtime probes.
+The application payload bound is the smallest candidate frame bound minus 160 reserved
+bytes for envelope/probe overhead. Admission failure completes explicitly; it is not replayed.
+
+## Mission III secure configuration extension
+
+`VERSIONED_WEBSOCKET` is a secure-only application framing mode over TLS/TCP. A binary
+WebSocket message contains a CMW1 envelope without the TCP length prefix. Its configured
+message byte limit applies to encoded CMW1 bytes; bounded WebSocket framing overhead is
+separate. This convention matches the session manager's non-TCP envelope accounting.
+Transport capability authentication becomes true only after successful TLS and HTTP
+upgrade. Session START/RESUME semantics remain owned by SessionManager; no transport
+upgrade implicitly validates application identity or commits a handover.
+
+Android secure adaptive TCP uses two host/port configurations with authenticated encryption,
+ordered delivery and migration enabled. Lab consent never relaxes this secure mode's floor.
