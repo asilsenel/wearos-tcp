@@ -14,10 +14,10 @@ derlendi. Bu sonuç üretime hazır, pil açısından optimize veya fiziksel saa
 
 ## Git ve teslim sınırı
 
-- Başlangıç: `b20e52adf9d313c53e615c9857e9f7da300a704d`; temiz çalışma ağacından başlandı.
-- İlk uygulama/test commit'i: `8925089b7fdee43383fea11f0ad2359a4e736cf9`; GitHub'a push edildi ve aynı SHA uzakta doğrulandı.
-- Mission II closeout committed HEAD: `5c95e415f1abd0f3657cf45e02255dd41233e5c8`; this SHA was verified against the remote before Mission III.
-- Kimlik: CLI `asilsenel`, commit yazarı Asil Senel / kişisel GitHub noreply adresi.
+- Başlangıç: `8dea7050aefe9c244baab48feee3a426358f1a96`; temiz çalışma ağacından başlandı.
+- İlk uygulama/test commit'i: `9c6f974bb1a8c5b2d6105f5df002c42d9afa791d`; İlk gönderim sırasında uzak dal doğrulandı.
+- Mission II closeout committed HEAD: `5567f9cae2a09487054a1b8498a5ee1d9b5ee5e8`; the original branch was verified before Mission III.
+- Commit kimliği için GitHub noreply adresi kullanıldı.
 - Git işlemleri komuta özel `gh auth git-credential` ile yapıldı. Kurumsal kimlik kullanılmadı;
   bu görevde başka hesap silinmedi, global Git ayarı değiştirilmedi. Önceki commit'ler korundu.
 - Force-push, main merge, PR oluşturma, deploy, mağaza yayını veya release yapılmadı.
@@ -95,7 +95,7 @@ Ortam: macOS 26.0 (25A354), Apple Silicon arm64, Temurin 17.0.16; Gradle 7.4 / A
 korundu. compileSdk 33, minSdk 28, targetSdk 30 değiştirilmedi. Kurulum sonrası gözlenen
 boş alan yaklaşık 21 GiB. Android Studio veya emulator image kurulmadı.
 
-Yerel SDK: `/Users/asil/Library/Android/sdk`; Command-line Tools 23.0, Platform Tools
+Yerel SDK: `~/Library/Android/sdk`; Command-line Tools 23.0, Platform Tools
 37.0.3, Android 33 revision 3 / extension 3, Build-tools 33.0.2. AGP ayrıca uyumlu varsayılan
 Build-tools 30.0.3'ü otomatik kurdu. `local.properties` ignore edildi, repoya alınmadı.
 
@@ -174,7 +174,7 @@ yapılmadı. Gerçek kesinti dağılımı, radyo, pil ve smartwatch CPU ölçül
 Bu görevde kurulum, build, Git işlemi veya cihaz çalıştırması yapılmadı; orchestrator'ın
 önceki build sonuçları tarihsel kanıttır. Yerel salt-okunur kontrolde JDK 17.0.16,
 Gradle wrapper 7.4, SDK Platform 33, Build Tools 30.0.3 ve 33.0.2, Platform Tools
-37.0.3 bulundu. SDK yolu `/Users/asil/Library/Android/sdk`; yaklaşık 26 GiB boş alan
+37.0.3 bulundu. SDK yolu `~/Library/Android/sdk`; yaklaşık 26 GiB boş alan
 var. Android Emulator binary'si, AVD ve Wear OS system image bulunmadı; `adb devices -l`
 bağlı cihaz göstermedi.
 
