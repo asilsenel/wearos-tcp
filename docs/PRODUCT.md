@@ -1,6 +1,6 @@
 # Product identity
 
-This document records a **baseline product vision** from repository state `4fb4d16d0a25a271e1dbc0cf34669290adcdc338` and the supplied development mission. Vision and proposed decision rules below are not evidence that those capabilities have been implemented or integrated. All source file and line references refer to that baseline commit.
+This document records a **baseline product vision** from repository state `9165c9146809717ba8b6cc1518076dbf157859f2` and the supplied development mission. Vision and proposed decision rules below are not evidence that those capabilities have been implemented or integrated. All source file and line references refer to that baseline commit.
 
 ## Identity today
 

@@ -1,7 +1,7 @@
 # Protocol feasibility research
 
 **Task:** D2 — protocol feasibility research
-**Repository baseline:** `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`
+**Repository baseline:** `9165c9146809717ba8b6cc1518076dbf157859f2`
 **Research checked:** 2026-11-30
 **Scope:** feasibility and selection only; no protocol implementation is claimed here.
 

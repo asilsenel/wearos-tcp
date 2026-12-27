@@ -14,9 +14,9 @@ derlendi. Bu sonuç üretime hazır, pil açısından optimize veya fiziksel saa
 
 ## Git ve teslim sınırı
 
-- Başlangıç: `8dea7050aefe9c244baab48feee3a426358f1a96`; temiz çalışma ağacından başlandı.
-- İlk uygulama/test commit'i: `9c6f974bb1a8c5b2d6105f5df002c42d9afa791d`; İlk gönderim sırasında uzak dal doğrulandı.
-- Mission II closeout committed HEAD: `5567f9cae2a09487054a1b8498a5ee1d9b5ee5e8`; the original branch was verified before Mission III.
+- Başlangıç: `7056c2a2c3e22ba28594de1d45fafb31ffcedf1c`; temiz çalışma ağacından başlandı.
+- İlk uygulama/test commit'i: `e6e263ec8f31f2b579b8fe25bd6448af1ce87562`; İlk gönderim sırasında uzak dal doğrulandı.
+- Mission II closeout committed HEAD: `7fa94e5510d4caca5076e81b1c174972cecd6f9f`; the original branch was verified before Mission III.
 - Commit kimliği için GitHub noreply adresi kullanıldı.
 - Git işlemleri komuta özel `gh auth git-credential` ile yapıldı. Kurumsal kimlik kullanılmadı;
   bu görevde başka hesap silinmedi, global Git ayarı değiştirilmedi. Önceki commit'ler korundu.
