@@ -124,7 +124,8 @@ public final class SocketProtocolAdapter implements ProtocolAdapter {
         }
 
         @Override void validate(CommunicationConfiguration configuration) {
-            if (configuration.getWireMode() == CommunicationConfiguration.WireMode.UDP_ENVELOPE) {
+            if (configuration.getWireMode() != CommunicationConfiguration.WireMode.LEGACY_TCP_NEWLINE
+                    && configuration.getWireMode() != CommunicationConfiguration.WireMode.VERSIONED_TCP) {
                 throw new IllegalArgumentException("TCP configuration required");
             }
             if (configuration.getSecurityMode() == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED

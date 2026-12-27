@@ -13,8 +13,10 @@ public final class CommunicationModeChecks {
             boolean cleartext = configuration.getSecurityMode()
                     == CommunicationConfiguration.SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST;
             check(mode.requiresLabConsent() == cleartext, mode + " consent/security mismatch");
-            check(configuration.getDelivery() == CommunicationConfiguration.Delivery.BEST_EFFORT,
-                    mode + " must be best effort");
+            check(mode == CommunicationMode.ADAPTIVE_SECURE_TCP
+                            ? configuration.getDelivery() == CommunicationConfiguration.Delivery.ORDERED
+                            : configuration.getDelivery() == CommunicationConfiguration.Delivery.BEST_EFFORT,
+                    mode + " delivery contract mismatch");
             check(mode.policy().allowsInsecureLanOrTest() == cleartext, mode + " cleartext policy mismatch");
         }
         CommunicationConfiguration tls = CommunicationMode.VERSIONED_TCP_TLS.initialConfiguration();
@@ -38,6 +40,21 @@ public final class CommunicationModeChecks {
         check(!CommunicationMode.LEGACY_TCP_NEWLINE.policy().allowsSessionMigration(), "legacy does not enable migration");
         check(CommunicationMode.ADAPTIVE_LAB_TCP_UDP.adaptiveConfigurations().get(1).getWireMode()
                 == CommunicationConfiguration.WireMode.UDP_ENVELOPE, "adaptive UDP candidate maps correctly");
+        check(CommunicationMode.ADAPTIVE_SECURE_TCP.secureAdaptiveConfigurations().size() == 2, "secure adaptive has two candidates");
+        for (CommunicationConfiguration secure : CommunicationMode.ADAPTIVE_SECURE_TCP.secureAdaptiveConfigurations()) {
+            check(secure.getSecurityMode() == CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED, "secure adaptive encrypts both endpoints");
+            check(secure.getDelivery() == CommunicationConfiguration.Delivery.ORDERED, "secure adaptive is ordered");
+        }
+        check(CommunicationMode.ADAPTIVE_SECURE_TCP.policy().requiresAuthenticatedEncryption(), "secure adaptive requires authentication");
+        check(!CommunicationMode.ADAPTIVE_SECURE_TCP.policy().allowsInsecureLanOrTest(), "secure adaptive has no plaintext fallback");
+        check(CommunicationMode.ADAPTIVE_SECURE_TCP.policy().allowsSessionMigration(), "secure adaptive permits secure migration");
+        check(CommunicationMode.parsePort("", 5555) == 5555, "blank primary port uses default");
+        check(CommunicationMode.parsePort("5555", -1) == 5555, "valid port parses");
+        check(CommunicationMode.parsePort("1", -1) == 1, "lower port boundary parses");
+        check(CommunicationMode.parsePort("65535", -1) == 65535, "upper port boundary parses");
+        check(CommunicationMode.parsePort("0", -1) == null, "zero port rejected");
+        check(CommunicationMode.parsePort("65536", -1) == null, "overflow port rejected");
+        check(CommunicationMode.parsePort("not-a-port", -1) == null, "malformed port rejected");
     }
 
     private static void check(boolean condition, String message) {

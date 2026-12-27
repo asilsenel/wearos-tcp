@@ -12,7 +12,8 @@ public enum CommunicationMode {
     LEGACY_TCP_NEWLINE(true),
     VERSIONED_TCP_TLS(false),
     LAB_UDP(true),
-    ADAPTIVE_LAB_TCP_UDP(true);
+    ADAPTIVE_LAB_TCP_UDP(true),
+    ADAPTIVE_SECURE_TCP(false);
 
     private final boolean requiresLabConsent;
 
@@ -42,6 +43,8 @@ public enum CommunicationMode {
             case ADAPTIVE_LAB_TCP_UDP:
                 return configuration(CommunicationConfiguration.WireMode.VERSIONED_TCP,
                         CommunicationConfiguration.SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST, 1024);
+            case ADAPTIVE_SECURE_TCP:
+                return secureConfiguration();
             default:
                 throw new AssertionError(this);
         }
@@ -56,8 +59,16 @@ public enum CommunicationMode {
                         CommunicationConfiguration.SecurityMode.INSECURE_EXPLICIT_LAN_OR_TEST, 1024)));
     }
 
+    public List<CommunicationConfiguration> secureAdaptiveConfigurations() {
+        if (this != ADAPTIVE_SECURE_TCP) return Collections.emptyList();
+        return Collections.unmodifiableList(Arrays.asList(secureConfiguration(), secureConfiguration()));
+    }
+
     public CommunicationPolicy policy() {
         if (this == VERSIONED_TCP_TLS) return CommunicationPolicy.secureDefault();
+        if (this == ADAPTIVE_SECURE_TCP) {
+            return new CommunicationPolicy(true, false, true, CommunicationConfiguration.Delivery.ORDERED);
+        }
         return new CommunicationPolicy(false, true, this == ADAPTIVE_LAB_TCP_UDP,
                 CommunicationConfiguration.Delivery.BEST_EFFORT);
     }
@@ -67,5 +78,22 @@ public enum CommunicationMode {
                                                               int maxMessageBytes) {
         return new CommunicationConfiguration(wireMode, securityMode,
                 CommunicationConfiguration.Delivery.BEST_EFFORT, maxMessageBytes, 16, 16 * 1024);
+    }
+
+    private static CommunicationConfiguration secureConfiguration() {
+        return new CommunicationConfiguration(CommunicationConfiguration.WireMode.VERSIONED_TCP,
+                CommunicationConfiguration.SecurityMode.AUTHENTICATED_ENCRYPTED,
+                CommunicationConfiguration.Delivery.ORDERED, 4096, 16, 16 * 1024);
+    }
+
+    /** Parses a TCP/UDP port; only blank input may select the supplied default. */
+    public static Integer parsePort(String raw, int emptyValue) {
+        if (raw == null || raw.trim().isEmpty()) return emptyValue;
+        try {
+            int port = Integer.parseInt(raw.trim());
+            return port >= 1 && port <= 65535 ? port : null;
+        } catch (NumberFormatException malformed) {
+            return null;
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 Baseline commit: `4fb4d16d0a25a271e1dbc0cf34669290adcdc338`. Baseline source references below refer to that commit. Executable suites live under `communication/src/test/java` and `app/src/test/java`; both the standalone runners and Gradle `check` discover all `*Checks.java` classes explicitly. Gradle's default `test` task alone does not execute these main-method suites.
 
-## Integration verification (2026-11-30)
+## Mission I integration verification (2026-11-30, historical)
 
 The orchestrator ran these targeted Gradle tasks successfully against the integrated source:
 
@@ -46,8 +46,44 @@ Historical failures led to implementation and harness corrections; they are not 
 | IntegrationChecks | Production manager, separate real TCP/UDP measurements, continuity and target-timeout rollback with source echo |
 | CommunicationModeChecks (app script) | UI mode configuration/security/consent/migration policy, no Android runtime |
 | PeerConnectionChecks (app script) | The app's connection logic against real loopback peers in legacy, session, adaptive and TLS modes; failure reasons; no message reported as sent that was not; nothing reported after disconnect; threads end |
+| SecureRuntimeChecks, RecoveryBudgetBoundaryChecks, WebSocketChecks | Secure routes, retry limits and WebSocket framing |
 
-## Current build status
+## Mission II verification (historical)
+
+The standalone runner now passes **14 executable suites**, including the preserved
+**82 SessionChecks scenarios**, five real-runtime integration scenarios, four additional
+loopback impairment scenarios (including configured-candidate rotation), six independent runtime safety cases, recovery-budget
+checks and six deadline cases. No suite was disabled to obtain a pass.
+
+| Added suite | Evidence |
+|---|---|
+| RecoveryBudgetChecks | Seeded exponential jitter, attempt/deadline caps, overflow and signed monotonic wrap |
+| RuntimeChecks | Stable hold, gradual TCP degradation → UDP, dwell, changed UDP latency → TCP; reliable-policy rejection; socket reset/new-session echo/no replay; network down/up; burst loss recovery; failed RESUME with source echo |
+| RuntimeImpairmentChecks | Scripted jitter/nonconsecutive loss, duplicate application suppression, unavailable alternative, both routes silent and budget exhaustion, configured-candidate rotation |
+| RuntimeSafetyChecks | Actual controller secure/ordered upgrade and recovery floor; ineligible initial policy; bounded retries; repeated start; close/late callback; deterministic overload |
+| DeadlineChecks | Continuous frame/line trickle, bounded negative DNS lookup, blocked write TIMEOUT, watchdog cancellation/captured socket, held TLS handshake |
+
+Final command set:
+
+```sh
+sh communication/run-checks.sh
+sh app/run-mode-checks.sh
+./gradlew :communication:check :communication:runtimeSoak :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:check -Pandroid.builder.sdkDownload=false --offline --no-daemon --console=plain
+```
+
+Android debug APK and `:app:check` succeed. Lint: **0 errors, 15 warnings** (10 unused
+resources, one redundant parent, two button-style and two text-localization warnings).
+Two locale warnings were fixed using `Locale.ROOT`; existing assets were not deleted.
+Old AGP emits an SDK XML schema-version warning against current command-line tools;
+no complete dependency upgrade was performed to hide it.
+
+`testDebugUnitTest`/`testReleaseUnitTest` complete but discover **0 JUnit tests**. The
+existing main-method application mode suite is explicitly run as `:app:modeChecks`,
+now a dependency of `:app:check`. This is portable mode verification, not Android
+instrumentation. No device/emulator is attached. Soak results and remaining test gaps
+are recorded in [DELIVERY-II.md](DELIVERY-II.md).
+
+## Current Android build
 
 The build uses AGP 9.5.3 and Gradle 9.9.4 on JDK 17 or newer, with compile SDK 36 and target SDK 35. With an Android SDK configured, this builds the APK and runs lint and every suite above:
 

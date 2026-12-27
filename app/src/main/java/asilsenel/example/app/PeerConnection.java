@@ -81,15 +81,21 @@ final class PeerConnection {
     boolean isConnected() { return link != null && link.isConnected(); }
 
     void connect(CommunicationMode mode, String host) {
+        connect(mode, host, tcpPort, host, udpPort);
+    }
+
+    void connect(CommunicationMode mode, String host, int primaryPort, String secondHost, int secondPort) {
         disconnect();
         this.mode = mode;
         this.lastError = null;
-        ProtocolAdapter.Endpoint tcp = new ProtocolAdapter.Endpoint(host, tcpPort, TIMEOUT_MILLIS);
-        ProtocolAdapter.Endpoint udp = new ProtocolAdapter.Endpoint(host, udpPort, TIMEOUT_MILLIS);
-        ProtocolAdapter.Endpoint first = mode == CommunicationMode.LAB_UDP ? udp : tcp;
+        ProtocolAdapter.Endpoint tcp = new ProtocolAdapter.Endpoint(host, primaryPort, TIMEOUT_MILLIS);
+        boolean secure = mode == CommunicationMode.ADAPTIVE_SECURE_TCP;
+        ProtocolAdapter.Endpoint second = new ProtocolAdapter.Endpoint(secure ? secondHost : host, secondPort, TIMEOUT_MILLIS);
+        ProtocolAdapter.Endpoint first = mode == CommunicationMode.LAB_UDP ? second : tcp;
         listener.onStatus("Connecting to " + host + ":" + first.getPort(), false);
         if (mode == CommunicationMode.LEGACY_TCP_NEWLINE) link = new LegacyLink(generation, tcp);
-        else if (mode == CommunicationMode.ADAPTIVE_LAB_TCP_UDP) link = new AdaptiveLink(generation, tcp, udp);
+        else if (secure || mode == CommunicationMode.ADAPTIVE_LAB_TCP_UDP)
+            link = new AdaptiveLink(generation, mode, tcp, second);
         else link = new SessionLink(generation, mode, first);
     }
 
@@ -184,13 +190,14 @@ final class PeerConnection {
         private final ExecutorService io = ioExecutor();
         private final AdaptiveRuntime runtime;
 
-        AdaptiveLink(long owner, ProtocolAdapter.Endpoint tcp, ProtocolAdapter.Endpoint udp) {
+        AdaptiveLink(long owner, CommunicationMode mode, ProtocolAdapter.Endpoint tcp, ProtocolAdapter.Endpoint second) {
             this.owner = owner;
-            CommunicationMode mode = CommunicationMode.ADAPTIVE_LAB_TCP_UDP;
-            List<CommunicationConfiguration> configurations = mode.adaptiveConfigurations();
+            boolean secure = mode == CommunicationMode.ADAPTIVE_SECURE_TCP;
+            List<CommunicationConfiguration> configurations = secure
+                    ? mode.secureAdaptiveConfigurations() : mode.adaptiveConfigurations();
             runtime = new AdaptiveRuntime(adapters(io), System::nanoTime, Arrays.asList(
-                    new AdaptiveRuntime.Candidate("tcp", tcp, configurations.get(0)),
-                    new AdaptiveRuntime.Candidate("udp", udp, configurations.get(1))), mode.policy(), this);
+                    new AdaptiveRuntime.Candidate(secure ? "primary" : "tcp", tcp, configurations.get(0)),
+                    new AdaptiveRuntime.Candidate(secure ? "secondary" : "udp", second, configurations.get(1))), mode.policy(), this);
             runtime.start();
         }
         @Override public boolean isConnected() { return canSend(runtime.status().state); }
